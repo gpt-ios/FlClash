@@ -111,12 +111,17 @@ sentinel, not an iOS SDK version.
 
 `ios/scripts/bind_core.sh` builds the pinned `golang.org/x/mobile`
 `gomobile` and `gobind` tools separately into the build output, runs
-`gomobile init`, isolates the Go host-tool environment from inherited cross-compile
-flags, and only replaces the last successful framework after a new bind succeeds.
+`gomobile init`, queries `DefaultGODEBUG` from the actual `core` module root,
+isolates the Go host-tool environment from inherited cross-compile flags, and
+only replaces the last successful framework after a new bind succeeds.
 It avoids dynamically evaluating inherited environment values and prepends its
 local tool directory to `PATH` so gomobile can resolve the matching `gobind`.
 It checks for both Xcode iPhoneOS and iPhoneSimulator SDKs and requests device
-arm64 plus simulator arm64/x86_64 slices in one XCFramework bind.
+arm64 plus simulator arm64/x86_64 slices in one XCFramework bind. The temporary
+output directory intentionally retains the basename `ClashCore.xcframework`,
+because gomobile derives the framework and Swift module name from the `-o`
+basename; the script validates the generated plist and `ClashCore.h` before
+replacing the last known-good artifact.
 
 The script still installs/builds the pinned tools from the `core/go.mod` tool
 requirements rather than relying on an undeclared global gomobile install. It does
