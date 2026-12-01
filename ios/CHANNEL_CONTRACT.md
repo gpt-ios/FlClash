@@ -36,7 +36,9 @@ implementation should return an explicit boolean.
 | `event` | Flutter typed data containing UTF-8 JSON bytes | A Core event batch encoded as the same `CoreMethodCall` envelope used by the Core protocol. |
 | `stopped` | map `{ "revision": int, "failure": String? }` | The run associated with this command revision ended. `failure` is the platform-neutral start-failure code, or null. |
 
-The `failure` field currently recognizes only `vpn_permission` and `service` in the Dart enum. Map an explicit VPN permission denial to `vpn_permission`, and other tunnel startup failures to `service`; keep detailed native diagnostics in logs rather than inventing new Dart status codes.\n\nThe `stopped` argument **must be a map**, not a bare integer. Dart casts it to
+The `failure` field currently recognizes only `vpn_permission` and `service` in the Dart enum. Map an explicit VPN permission denial to `vpn_permission`, and other tunnel startup failures to `service`; keep detailed native diagnostics in logs rather than inventing new Dart status codes.
+
+The `stopped` argument **must be a map**, not a bare integer. Dart casts it to
 `Map<Object?, Object?>`, checks that its revision equals the latest command
 revision, and ignores stale reports. A report must only be sent when the
 tunnel is no longer requested to run.
