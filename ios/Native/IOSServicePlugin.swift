@@ -181,8 +181,25 @@ final class IOSServicePlugin {
     }
     Task {
       do {
-        try await requireTunnelManager().start(revision: revision)
-        DispatchQueue.main.async { result(true) }
+        let manager = try await requireTunnelManager()
+        try await manager.prepare()
+        DispatchQueue.main.async {
+          // A stop/newer start may have arrived while preferences were loading.
+          // Do not let this stale asynchronous continuation start the VPN.
+          guard self.commandState.isCurrent(revision: revision, startRequested: true) else {
+            result(true)
+            return
+          }
+          do {
+            try manager.startPrepared(revision: revision)
+            result(true)
+          } catch {
+            if let report = self.commandState.complete(revision: revision, failure: "service") {
+              self.serviceChannel.invokeMethod("stopped", arguments: report)
+            }
+            result(false)
+          }
+        }
       } catch {
         DispatchQueue.main.async {
           if let report = self.commandState.complete(revision: revision, failure: "service") {
@@ -206,8 +223,14 @@ final class IOSServicePlugin {
     Task {
       do {
         let manager = try await requireTunnelManager()
-        manager.stop()
+        try await manager.prepare()
         DispatchQueue.main.async {
+          // Ignore a delayed stop if a newer start has superseded it.
+          guard self.commandState.isCurrent(revision: revision, startRequested: false) else {
+            result(true)
+            return
+          }
+          manager.stop()
           if let report = self.commandState.complete(revision: revision) {
             self.serviceChannel.invokeMethod("stopped", arguments: report)
           }
