@@ -21,24 +21,21 @@ lookup callbacks. iOS cannot provide Android package ownership information;
 the iOS implementation must return documented neutral values and must not
 claim per-app VPN support.
 
-## Blocking Go build-tag gaps
+## Go mobile build-tag adaptation
 
-The source audit found a hard build blocker that must be fixed before a
-`PacketTunnelProvider` can safely call the mobile wrapper:
+The previous build-tag blocker has been addressed narrowly: `core/lib.go` and
+`core/tun/tun.go` now build for `android || ios`. The existing TUN adapter uses
+`sing_tun.New` with the supplied file descriptor; the pinned `sing-tun v0.4.29`
+contains a Darwin implementation that accepts an existing utun descriptor.
+Android-only descriptor-pressure and Linux `/proc` UID lookup functions now
+have non-Android/non-Linux stubs. On iOS, process UID/package resolution remains
+unavailable and must return no owner; the provider's Protect callback must be
+a safe no-op success because iOS has no Android-style VpnService.protect API.
 
-- `core/mobile/mobile.go` is tagged `android || ios` and calls `core.StartTun`,
-  `core.QuickSetup`, `core.InvokeMethod`, and the other core entry points.
-- The implementation file `core/lib.go` is tagged **android only**, so those
-  core entry points are not compiled for iOS.
-- `core/tun/tun.go`, which implements the Android file-descriptor TUN adapter,
-  is also tagged **android only**.
-
-Simply widening those tags is unsafe: `core/lib.go` contains Android-specific
-socket protection and process/UID resolution behavior. iOS needs a deliberate
-platform implementation and neutral process-resolution semantics, while the
-shared TUN adapter must be audited for Darwin syscall and Mihomo iOS support.
-Until that Go-side split exists, an iOS gomobile framework cannot be assumed to
-build, and writing a Swift provider that calls it would be misleading.
+This is a source-level adaptation only. It has not yet been verified with
+`GOOS=ios`, gomobile bind, the exact Apple SDK, or an actual NetworkExtension
+provider. The Darwin TUN implementation and its iOS sandbox/entitlement behavior
+still require device validation.
 
 ## Reference-only memory diagnostics
 
