@@ -28,16 +28,20 @@ provided by NetworkExtension and passes a duplicated descriptor to the Go core.
 
 ## Implementation sequence
 
-1. Enable the shared Go binding for the `ios` build tag.
-2. Add the Flutter iOS Runner and Packet Tunnel extension targets, entitlements, and App Group.
-3. Bridge the existing `com.follow.clash/service` and `com.follow.clash/core` method-channel
+1. [x] Enable the shared Go binding for the `ios` build tag.
+2. [x] Route the shared Flutter Core controller and service abstraction through the mobile
+   method-channel implementation on iOS; keep Android-only manager/tile wrappers Android-only.
+3. [ ] Add the Flutter iOS Runner and Packet Tunnel extension targets, entitlements, and App Group.
+4. [ ] Bridge the existing `com.follow.clash/service` and `com.follow.clash/core` method-channel
    contracts to the tunnel coordinator and shared Go core.
-4. Map iOS VPN lifecycle, network settings, DNS, IPv4/IPv6 routes, and shared-state persistence.
-5. Verify parity for every platform-neutral Android workflow and document unavoidable Apple
+5. [ ] Map iOS VPN lifecycle, network settings, DNS, IPv4/IPv6 routes, and shared-state persistence.
+6. [ ] Verify parity for every platform-neutral Android workflow and document unavoidable Apple
    platform restrictions.
-6. Build and test on a macOS/Xcode host with a valid Network Extension provisioning profile.
+7. [ ] Build and test on a macOS/Xcode host with a valid Network Extension provisioning profile.
 
 ## Validation status
 
-The shared Go build constraint is enabled in this commit. The iOS Xcode targets, signing,
-gomobile framework generation, and device VPN tests are not yet implemented or verified.
+The Go binding build tag and Dart-side mobile service routing are committed. The iOS Xcode
+Runner/Packet Tunnel targets, signing, gomobile framework generation, native channel handlers,
+and device VPN tests are not yet implemented or verified. This repository has no iOS project
+at this point, so an iOS build cannot yet be run from the current branch.
