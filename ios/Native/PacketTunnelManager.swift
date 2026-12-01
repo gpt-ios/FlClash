@@ -37,7 +37,7 @@ final class PacketTunnelManager {
     stateLock.lock()
     defer { stateLock.unlock() }
     if let storedManager {
-      return Task { storedManager }
+      return Task<NETunnelProviderManager, Error> { storedManager }
     }
     if let preparationTask {
       return preparationTask
