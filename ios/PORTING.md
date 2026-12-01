@@ -36,6 +36,9 @@ provided by NetworkExtension and passes a duplicated descriptor to the Go core.
 - Rust target mapping tests cover iOS device and simulator triples. They are committed but
   have not been run in a macOS/Xcode build environment.
 
+See [CORE_COMPATIBILITY.md](CORE_COMPATIBILITY.md) for the concrete Go mobile API comparison and
+reference-Swift incompatibilities.
+
 ## Implementation sequence
 
 1. [x] Enable the shared Go binding for the `ios` build tag.

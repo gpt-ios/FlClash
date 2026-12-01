@@ -1,0 +1,59 @@
+# iOS Core API compatibility
+
+This note compares the iOS native integration in the reference project with the
+Go mobile API currently present in this repository. It is a porting checklist,
+not a claim that the iOS tunnel is implemented.
+
+## Mobile entry points already present
+
+The current `core/mobile/mobile.go` exposes the core operations needed by the
+basic Packet Tunnel lifecycle:
+
+- `QuickSetup`, `StartTun`, and `StopTun`
+- `InvokeMethod` and `SetEventListener`
+- `StartListener` and `StopListener`
+- `UpdateDns` and `ResetNetwork`
+- `GetTraffic` and `GetTotalTraffic`
+- `ForceGC` and `SetMitmPressure`
+
+The shared `TunHandler` contract includes socket protection and UID/package
+lookup callbacks. iOS cannot provide Android package ownership information;
+the iOS implementation must return documented neutral values and must not
+claim per-app VPN support.
+
+## Reference-only memory diagnostics
+
+The reference project's `TunnelMemoryMonitor.swift` also calls:
+
+- `MobileReportMemoryFootprint`
+- `MobileGetMemoryDiagnostics`
+- `MobileRequestMemoryProfile`
+
+Those methods are not exported by this repository's current
+`core/mobile/mobile.go`. The reference monitor therefore cannot be copied
+unchanged. First implement the basic tunnel lifecycle using APIs that exist
+here; consider memory diagnostics only if the matching Go-side implementation
+is deliberately ported and tested. Do not add empty Swift stubs that imply
+diagnostics work.
+
+## Native integration must be adapted, not copied
+
+The reference Swift files depend on its generated `ClashCore` framework,
+`Shared` module, App Group helpers, mailbox protocol, and Core method schema.
+This repository has different generated bindings and a different Core method
+implementation. The iOS Runner and Packet Tunnel targets must be created around
+this repository's own channel contracts:
+
+- `com.follow.clash/service`
+- `com.follow.clash/core`
+
+The app and extension must share one App Group, and the extension must own the
+NetworkExtension-provided packet tunnel descriptor. The Go framework must be
+built from this repository's `core/mobile` package and linked into the
+extension; do not substitute a framework generated from the reference fork.
+
+## Current status
+
+No Xcode project, Runner target, Packet Tunnel extension, generated Go framework,
+or iOS signing configuration is present in this repository branch. The Swift
+integration and actual VPN lifecycle remain unimplemented and unverified.
