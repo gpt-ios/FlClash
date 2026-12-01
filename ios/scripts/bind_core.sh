@@ -38,6 +38,8 @@ if [ -d "$xcframework" ] && [ -f "$stamp" ] &&
 fi
 
 mkdir -p "$tools"
+PATH="$tools:$PATH"
+export PATH
 # Build each command explicitly; this avoids relying on multi-package -o behavior.
 (cd "$core" && "$go" build -o "$tools/gomobile" golang.org/x/mobile/cmd/gomobile)
 (cd "$core" && "$go" build -o "$tools/gobind" golang.org/x/mobile/cmd/gobind)
