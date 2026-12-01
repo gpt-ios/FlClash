@@ -21,6 +21,14 @@ lookup callbacks. iOS cannot provide Android package ownership information;
 the iOS implementation must return documented neutral values and must not
 claim per-app VPN support.
 
+## Go framework generation
+
+The Android module binds `./mobile` with gomobile and the repository's
+`build_config.yaml`. `ios/scripts/bind_core.sh` mirrors those flags for an
+iOS arm64 framework and outputs `build/ios/ClashCore.xcframework`. It is
+device-only for now and deliberately rejects simulator builds. It is not yet
+attached to an Xcode target or executed on a macOS/Xcode host.
+
 ## Go mobile build-tag adaptation
 
 The previous build-tag blocker has been addressed narrowly: `core/lib.go` and
