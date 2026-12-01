@@ -127,9 +127,16 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     configuration: PacketTunnelConfiguration,
     completionHandler: @escaping (Error?) -> Void
   ) {
-    let container = FileManager.default.containerURL(
+    guard let container = FileManager.default.containerURL(
       forSecurityApplicationGroupIdentifier: appGroupIdentifier
-    )!
+    ) else {
+      failStartup(
+        runtime: runtime,
+        error: ProviderError.missingAppGroupIdentifier,
+        completionHandler: completionHandler
+      )
+      return
+    }
     let initParameters: [String: Any] = [
       "home-dir": container.path,
       // Core uses SDK versions >= 29 to call TunHandler.ResolveUid instead of
@@ -245,16 +252,35 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     // a JSON record if the kernel reports a partial write.
     guard flock(descriptor, LOCK_EX) == 0 else { return }
     defer { _ = flock(descriptor, LOCK_UN) }
+    var originalFile = stat()
+    guard fstat(descriptor, &originalFile) == 0 else { return }
+
     var record = eventData
     record.append(0x0A)
+    var writeSucceeded = false
     record.withUnsafeBytes { rawBuffer in
       guard let baseAddress = rawBuffer.baseAddress else { return }
       var written = 0
       while written < rawBuffer.count {
-        let count = Darwin.write(descriptor, baseAddress.advanced(by: written), rawBuffer.count - written)
-        if count <= 0 { break }
-        written += count
+        let count = Darwin.write(
+          descriptor,
+          baseAddress.advanced(by: written),
+          rawBuffer.count - written
+        )
+        if count > 0 {
+          written += count
+          continue
+        }
+        if count < 0 && errno == EINTR { continue }
+        return
       }
+      writeSucceeded = true
+    }
+    // Never leave a partial JSONL record at EOF: the Runner deliberately waits
+    // for a newline before consuming a record, so later appends would otherwise
+    // be concatenated to the damaged line indefinitely.
+    if !writeSucceeded {
+      _ = ftruncate(descriptor, originalFile.st_size)
     }
   }
 
