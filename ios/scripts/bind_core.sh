@@ -14,9 +14,12 @@ core="$root/core"
 out="$root/build/ios"
 xcframework="$out/ClashCore.xcframework"
 stamp="$out/ClashCore.stamp"
+tools="$out/bin"
+temporary="$out/ClashCore.build.xcframework"
 
 # Xcode launched from the GUI may not inherit the shell's Go installation path.
-PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/local/go/bin:$HOME/go/bin"
+PATH="${PATH}:/opt/homebrew/bin:/usr/local/bin:/usr/local/go/bin:$HOME/go/bin"
+export PATH
 go="$(command -v go || true)"
 if [ -z "$go" ]; then
   echo "error: building FlClashCore requires Go on PATH" >&2
@@ -34,32 +37,43 @@ if [ -d "$xcframework" ] && [ -f "$stamp" ] &&
   exit 0
 fi
 
-mkdir -p "$out/bin"
-tools="$out/bin"
-(cd "$core" && "$go" build -o "$tools/" golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind)
+mkdir -p "$tools"
+# Build each command explicitly; this avoids relying on multi-package -o behavior.
+(cd "$core" && "$go" build -o "$tools/gomobile" golang.org/x/mobile/cmd/gomobile)
+(cd "$core" && "$go" build -o "$tools/gobind" golang.org/x/mobile/cmd/gobind)
 
 godebug="$(cd "$core" && "$go" list -f '{{.DefaultGODEBUG}}' ./cmd/core)"
 ldflags="$(config_value go_ldflags)"
 version="$(config_value core_version)"
+tags="$(config_value tags)"
 if [ -n "$version" ]; then
   ldflags="$ldflags -X=github.com/metacubex/mihomo/constant.Version=$version"
 fi
 
-rm -rf "$xcframework"
-# Do not leak Xcode's compiler flags into gomobile's clang invocation.
-set -- HOME="$HOME" PATH="$tools:$PATH" TMPDIR="${TMPDIR:-/tmp}"
-[ -n "${DEVELOPER_DIR:-}" ] && set -- "$@" DEVELOPER_DIR="$DEVELOPER_DIR"
-for name in $(env | sed -n 's/^\(GO[A-Z0-9_]*\)=.*/\1/p'); do
-  eval "set -- \"\$@\" $name=\"\${$name}\""
+# Keep the environment deterministic without eval'ing arbitrary environment values.
+# Preserve only Go/toolchain and Apple SDK settings needed by gomobile/cgo.
+set --
+for name in HOME PATH TMPDIR DEVELOPER_DIR SDKROOT GOPATH GOMODCACHE GOPROXY GOSUMDB GOTOOLCHAIN GOENV GOFLAGS GOEXPERIMENT GOOS GOARCH CGO_ENABLED CC CXX CGO_CFLAGS CGO_CPPFLAGS CGO_CXXFLAGS CGO_LDFLAGS; do
+  eval 'value=${'"$name"'-}'
+  if [ -n "$value" ]; then
+    set -- "$@" "$name=$value"
+  fi
 done
+# gomobile init prepares the platform binding support before framework generation.
+env -i "$@" "$tools/gomobile" init
+
+rm -rf "$temporary"
 (cd "$core" && env -i "$@" \
   "$tools/gomobile" bind \
   -target=ios/arm64 \
   -iosversion="${IPHONEOS_DEPLOYMENT_TARGET:-15.0}" \
-  -tags="$(config_value tags)" \
+  -tags="$tags" \
   -ldflags="$ldflags -X=runtime.godebugDefault=$godebug" \
-  -o "$xcframework" \
+  -o "$temporary" \
   ./mobile)
 
+# Replace the last known-good framework only after a successful bind.
+rm -rf "$xcframework"
+mv "$temporary" "$xcframework"
 touch "$stamp"
 echo "Built iOS Core: $xcframework"
