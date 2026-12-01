@@ -43,6 +43,8 @@ final class IOSServicePlugin {
   private var forwardingEvents = false
   private var eventTimer: DispatchSourceTimer?
   private var eventOffset: UInt64 = 0
+  private var vpnStatusObserver: NSObjectProtocol?
+  private var lastVPNStatus: NEVPNStatus = .invalid
 
   init?(messenger: FlutterBinaryMessenger, info: [String: Any] = Bundle.main.infoDictionary ?? [:]) {
     guard
@@ -121,6 +123,7 @@ final class IOSServicePlugin {
       do {
         try await requireTunnelManager().prepare()
         DispatchQueue.main.async {
+          self.observeVPNStatus()
           self.forwardingEvents = true
           self.startEventPolling()
           result("")
@@ -135,6 +138,10 @@ final class IOSServicePlugin {
     forwardingEvents = false
     eventTimer?.cancel()
     eventTimer = nil
+    if let vpnStatusObserver {
+      NotificationCenter.default.removeObserver(vpnStatusObserver)
+      self.vpnStatusObserver = nil
+    }
     result(true)
   }
 
@@ -222,6 +229,35 @@ final class IOSServicePlugin {
       return number.intValue
     }
     return nil
+  }
+
+  /// Mirrors Android ServiceState's asynchronous stopped notification. A
+  /// spontaneous disconnect must reach Dart, but a user-requested stop must
+  /// not be reported as a failed start.
+  private func observeVPNStatus() {
+    guard vpnStatusObserver == nil,
+          let connection = tunnelManager?.vpnConnection else { return }
+    lastVPNStatus = connection.status
+    vpnStatusObserver = NotificationCenter.default.addObserver(
+      forName: .NEVPNStatusDidChange,
+      object: connection,
+      queue: .main
+    ) { [weak self] _ in
+      guard let self else { return }
+      let status = connection.status
+      let wasActive = self.lastVPNStatus == .connecting ||
+        self.lastVPNStatus == .connected ||
+        self.lastVPNStatus == .reasserting
+      self.lastVPNStatus = status
+      guard wasActive,
+            status == .disconnected || status == .invalid,
+            self.commandState.startRequested,
+            let report = self.commandState.complete(
+              revision: self.commandState.revision,
+              failure: "service"
+            ) else { return }
+      self.serviceChannel.invokeMethod("stopped", arguments: report)
+    }
   }
 
   private func startEventPolling() {
