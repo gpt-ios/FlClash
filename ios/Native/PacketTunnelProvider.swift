@@ -128,6 +128,30 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     completion(error)
   }
 
+  private func startCoreTunIfCurrent(
+    _ runtime: PacketTunnelCoreRuntime,
+    generation: UInt64,
+    fileDescriptor: Int32,
+    callbacks: PacketTunnelTunCallbacks,
+    stack: String,
+    address: String,
+    dns: String,
+    options: String
+  ) -> Bool? {
+    startupLock.lock()
+    defer { startupLock.unlock() }
+    guard startupGeneration == generation, pendingStartCompletion != nil else { return nil }
+    // Serialize the synchronous Core attach against stopTunnel invalidation.
+    return runtime.startTun(
+      fileDescriptor: fileDescriptor,
+      callbacks: callbacks,
+      stack: stack,
+      address: address,
+      dns: dns,
+      options: options
+    )
+  }
+
   private func cancelStartupAndTakeCore() -> (PacketTunnelCoreRuntime?, ((Error?) -> Void)?) {
     startupLock.lock()
     startupGeneration &+= 1
@@ -195,7 +219,6 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     ) else {
       failStartup(
         runtime: runtime,
-        error: ProviderError.missingAppGroupIdentifier,
         generation: generation,
         error: ProviderError.missingAppGroupIdentifier
       )
@@ -214,7 +237,6 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     else {
       failStartup(
         runtime: runtime,
-        error: ProviderError.coreSetupFailed("Unable to encode Core init parameters."),
         generation: generation,
         error: ProviderError.coreSetupFailed("Unable to encode Core init parameters.")
       )
@@ -251,11 +273,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         let optionsData = try JSONSerialization.data(withJSONObject: options)
         let optionsJSON = String(decoding: optionsData, as: UTF8.self)
 
-        guard self.isCurrentStartup(generation) else {
-          _ = close(coreFD)
-          return
-        }
-        let started = runtime.startTun(
+        let started = self.startCoreTunIfCurrent(
+          runtime,
+          generation: generation,
           fileDescriptor: coreFD,
           callbacks: IOSPacketTunnelTunCallbacks(),
           stack: configuration.stack,
@@ -263,6 +283,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
           dns: self.networkConfiguration.tunDNS(for: configuration),
           options: optionsJSON
         )
+        guard let started else {
+          _ = close(coreFD)
+          return
+        }
         guard started else {
           self.failStartup(
             runtime: runtime,
