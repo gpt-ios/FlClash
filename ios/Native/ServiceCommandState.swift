@@ -1,29 +1,44 @@
 import Foundation
 
-/// Serializes the command revision and desired running state shared by the
-/// Flutter service channel and the Packet Tunnel coordinator.
-///
-/// Calls should be made on the coordinator's serial queue. The revision check
-/// prevents a delayed start/stop command from overriding a newer user intent.
+/// Thread-safe command revision state shared by Flutter callbacks and VPN
+/// status notifications. The lock protects only the small state transition;
+/// never call Flutter or NetworkExtension APIs while holding it.
 final class ServiceCommandState {
-  private(set) var revision: Int = 0
-  private(set) var startRequested = false
+  private let lock = NSLock()
+  private var storedRevision: Int = 0
+  private var storedStartRequested = false
   private var stoppedReportSent = false
+
+  var revision: Int {
+    lock.lock()
+    defer { lock.unlock() }
+    return storedRevision
+  }
+
+  var startRequested: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return storedStartRequested
+  }
 
   @discardableResult
   func acceptStart(revision newRevision: Int) -> Bool {
-    guard newRevision > revision else { return false }
-    revision = newRevision
-    startRequested = true
+    lock.lock()
+    defer { lock.unlock() }
+    guard newRevision > storedRevision else { return false }
+    storedRevision = newRevision
+    storedStartRequested = true
     stoppedReportSent = false
     return true
   }
 
   @discardableResult
   func acceptStop(revision newRevision: Int) -> Bool {
-    guard newRevision > revision else { return false }
-    revision = newRevision
-    startRequested = false
+    lock.lock()
+    defer { lock.unlock() }
+    guard newRevision > storedRevision else { return false }
+    storedRevision = newRevision
+    storedStartRequested = false
     stoppedReportSent = false
     return true
   }
@@ -32,12 +47,22 @@ final class ServiceCommandState {
   /// by Dart's stopped method handler. Stale completions are ignored.
   func complete(revision completedRevision: Int, failure: String? = nil)
     -> [String: Any]? {
-    guard completedRevision == revision, !stoppedReportSent else { return nil }
-    startRequested = false
+    lock.lock()
+    defer { lock.unlock() }
+    guard completedRevision == storedRevision, !stoppedReportSent else { return nil }
+    storedStartRequested = false
     stoppedReportSent = true
     return [
-      "revision": revision,
+      "revision": storedRevision,
       "failure": failure as Any? ?? NSNull(),
     ]
+  }
+
+  /// Used after asynchronous preparation to discard work superseded by a
+  /// newer user command.
+  func isCurrent(revision candidate: Int, startRequested: Bool) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return candidate == storedRevision && storedStartRequested == startRequested
   }
 }
