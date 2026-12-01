@@ -60,6 +60,13 @@ VPN enabled flag, port, and stack, and extracts the existing routing, DNS,
 proxy, MTU, and congestion fields without inventing new app settings. This is a
 configuration adapter only; it does not yet call the generated Go framework.
 
+`ios/Native/PacketTunnelNetworkConfiguration.swift` now maps these options to
+`NEPacketTunnelNetworkSettings`, including configured CIDR routes, IPv6, DNS,
+optional loopback HTTP(S) proxy, and the TUN address/DNS strings passed to
+`mobile.StartTun`. The MTU follows the reference port's 9000 default and clamps
+configured values to the IPv6-safe 1280–65535 range. These network defaults
+still require validation against a built Core and real iOS devices.
+
 ## Packet Tunnel descriptor ownership
 
 `ios/Native/TunnelFileDescriptor.swift` contains the NetworkExtension-side utun

@@ -32,6 +32,10 @@ struct PacketTunnelConfiguration {
   let mtu: Int
   let congestionController: String
 
+  var tunMTU: Int {
+    mtu > 0 ? min(max(mtu, 1280), 65535) : 9000
+  }
+
   init(sharedStateJSON: Data) throws {
     guard
       let root = try? JSONSerialization.jsonObject(with: sharedStateJSON) as? [String: Any]
