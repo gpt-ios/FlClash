@@ -109,7 +109,19 @@ the callback path; the iOS callback intentionally returns `-1` because iOS does
 not expose Android-style UID/package ownership. This value is a compatibility
 sentinel, not an iOS SDK version.
 
-`ios/scripts/bind_core.sh` installs the pinned `golang.org/x/mobile`
+`ios/scripts/bind_core.sh` builds the pinned `golang.org/x/mobile`
+`gomobile` and `gobind` tools separately into the build output, runs
+`gomobile init`, isolates the Go host-tool environment from inherited cross-compile
+flags, and only replaces the last successful framework after a new bind succeeds.
+It avoids dynamically evaluating inherited environment values. It does not yet
+produce a simulator slice.
+
+The script still installs/builds the pinned tools from the `core/go.mod` tool
+requirements rather than relying on an undeclared global gomobile install. It does
+not claim that the Apple framework build has succeeded; macOS/Xcode execution is
+still required.
+
+`ios/scripts/bind_core.sh` previously described installing the pinned `golang.org/x/mobile`
 `gomobile` and `gobind` tools into the build output rather than trying to build
 them as undeclared dependencies of `core/go.mod`, then runs `gomobile init`
 before binding. It remains unexecuted: this environment has no macOS/Xcode iOS
