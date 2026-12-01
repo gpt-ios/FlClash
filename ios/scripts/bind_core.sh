@@ -48,7 +48,7 @@ export PATH
 (cd "$core" && "$go" build -o "$tools/gomobile" golang.org/x/mobile/cmd/gomobile)
 (cd "$core" && "$go" build -o "$tools/gobind" golang.org/x/mobile/cmd/gobind)
 
-godebug="$(cd "$core" && "$go" list -f '{{.DefaultGODEBUG}}' ./cmd/core)"
+godebug="$(cd "$core" && "$go" list -f '{{.DefaultGODEBUG}}' .)"
 ldflags="$(config_value go_ldflags)"
 version="$(config_value core_version)"
 tags="$(config_value tags)"
