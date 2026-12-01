@@ -1,5 +1,6 @@
 import Foundation
 import NetworkExtension
+import Darwin
 
 /// iOS has no Android per-app UID/package lookup or VpnService protect call.
 /// The callbacks therefore report no process owner and treat protection as a
@@ -214,16 +215,25 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             forSecurityApplicationGroupIdentifier: appGroup
           ) else { return }
     let eventsURL = container.appendingPathComponent("core_events.jsonl", isDirectory: false)
-    guard let handle = try? FileHandle(forWritingTo: eventsURL) else {
-      FileManager.default.createFile(atPath: eventsURL.path, contents: eventData + Data([0x0A]))
-      return
-    }
-    defer { try? handle.close() }
-    do {
-      try handle.seekToEnd()
-      try handle.write(contentsOf: eventData + Data([0x0A]))
-    } catch {
-      // Events are best-effort; Core RPC remains available independently.
+    let descriptor = open(eventsURL.path, O_WRONLY | O_CREAT | O_APPEND, S_IRUSR | S_IWUSR)
+    guard descriptor >= 0 else { return }
+    defer { _ = close(descriptor) }
+
+    // O_APPEND makes each write append at the current end. Hold an advisory
+    // lock as well so concurrent callbacks in this process cannot interleave
+    // a JSON record if the kernel reports a partial write.
+    guard flock(descriptor, LOCK_EX) == 0 else { return }
+    defer { _ = flock(descriptor, LOCK_UN) }
+    var record = eventData
+    record.append(0x0A)
+    record.withUnsafeBytes { rawBuffer in
+      guard let baseAddress = rawBuffer.baseAddress else { return }
+      var written = 0
+      while written < rawBuffer.count {
+        let count = Darwin.write(descriptor, baseAddress.advanced(by: written), rawBuffer.count - written)
+        if count <= 0 { break }
+        written += count
+      }
     }
   }
 

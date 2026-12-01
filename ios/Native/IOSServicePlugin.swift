@@ -244,11 +244,16 @@ final class IOSServicePlugin {
     do {
       let size = try handle.seekToEnd()
       if size < eventOffset { eventOffset = 0 }
-      try handle.seek(toOffset: eventOffset)
+      let startingOffset = eventOffset
+      try handle.seek(toOffset: startingOffset)
       let bytes = try handle.readToEnd() ?? Data()
-      eventOffset = size
-      guard !bytes.isEmpty else { return }
-      let lines = bytes.split(separator: 0x0A)
+      guard let lastNewline = bytes.lastIndex(of: 0x0A) else {
+        // Keep an incomplete final JSONL record for the next poll.
+        return
+      }
+      let completeBytes = bytes.prefix(through: lastNewline)
+      eventOffset = startingOffset + UInt64(completeBytes.count)
+      let lines = completeBytes.split(separator: 0x0A)
       for line in lines where !line.isEmpty {
         let payload = FlutterStandardTypedData(bytes: Data(line))
         DispatchQueue.main.async {

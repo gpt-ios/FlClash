@@ -129,8 +129,13 @@ registers both the App Group path and service handlers. The generated Runner
 for each Flutter engine after it is created. This is native source groundwork;
 there is still no Runner Xcode target or AppDelegate in this repository.
 
-Full asynchronous tunnel status monitoring, cancellation race tests, and
-event-queue cross-process stress tests remain outstanding.
+The Core event queue now appends records under an advisory file lock and the
+Runner advances its read offset only through complete newline-terminated JSONL
+records, so a concurrent partial append is retried on the next poll. Queue
+rotation/retention and cross-process stress tests remain outstanding.
+
+Full asynchronous tunnel status monitoring and cancellation race tests also
+remain outstanding.
 
 ## Shared App Group filesystem
 
