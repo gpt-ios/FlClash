@@ -52,6 +52,14 @@ NetworkExtension-provided packet tunnel descriptor. The Go framework must be
 built from this repository's `core/mobile` package and linked into the
 extension; do not substitute a framework generated from the reference fork.
 
+## Packet Tunnel descriptor ownership
+
+`ios/Native/TunnelFileDescriptor.swift` contains the NetworkExtension-side utun
+lookup and an explicit `dup` helper. The original descriptor stays owned by
+iOS; only the duplicate may be passed to `mobile.StartTun`, because the Go Core
+owns and closes the descriptor it receives. This helper is not yet called by a
+`NEPacketTunnelProvider` and has not been compiled with an Apple SDK.
+
 ## Current status
 
 No Xcode project, Runner target, Packet Tunnel extension, generated Go framework,
