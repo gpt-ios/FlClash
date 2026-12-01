@@ -21,6 +21,25 @@ lookup callbacks. iOS cannot provide Android package ownership information;
 the iOS implementation must return documented neutral values and must not
 claim per-app VPN support.
 
+## Blocking Go build-tag gaps
+
+The source audit found a hard build blocker that must be fixed before a
+`PacketTunnelProvider` can safely call the mobile wrapper:
+
+- `core/mobile/mobile.go` is tagged `android || ios` and calls `core.StartTun`,
+  `core.QuickSetup`, `core.InvokeMethod`, and the other core entry points.
+- The implementation file `core/lib.go` is tagged **android only**, so those
+  core entry points are not compiled for iOS.
+- `core/tun/tun.go`, which implements the Android file-descriptor TUN adapter,
+  is also tagged **android only**.
+
+Simply widening those tags is unsafe: `core/lib.go` contains Android-specific
+socket protection and process/UID resolution behavior. iOS needs a deliberate
+platform implementation and neutral process-resolution semantics, while the
+shared TUN adapter must be audited for Darwin syscall and Mihomo iOS support.
+Until that Go-side split exists, an iOS gomobile framework cannot be assumed to
+build, and writing a Swift provider that calls it would be misleading.
+
 ## Reference-only memory diagnostics
 
 The reference project's `TunnelMemoryMonitor.swift` also calls:
