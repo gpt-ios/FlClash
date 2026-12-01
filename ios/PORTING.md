@@ -115,7 +115,8 @@ sentinel, not an iOS SDK version.
 flags, and only replaces the last successful framework after a new bind succeeds.
 It avoids dynamically evaluating inherited environment values and prepends its
 local tool directory to `PATH` so gomobile can resolve the matching `gobind`.
-It does not yet produce a simulator slice.
+It checks for the Xcode iPhoneOS SDK before starting and does not yet produce
+a simulator slice.
 
 The script still installs/builds the pinned tools from the `core/go.mod` tool
 requirements rather than relying on an undeclared global gomobile install. It does
