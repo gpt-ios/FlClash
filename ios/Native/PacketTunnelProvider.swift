@@ -78,13 +78,72 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
   }
 
+  private let startupLock = NSLock()
+  private var startupGeneration: UInt64 = 0
+  private var pendingStartCompletion: ((Error?) -> Void)?
   private var core: PacketTunnelCoreRuntime?
   private let networkConfiguration = PacketTunnelNetworkConfiguration()
+
+  private var startupCancelledError: Error {
+    NSError(
+      domain: "com.follow.clash.PacketTunnelProvider",
+      code: 1,
+      userInfo: [NSLocalizedDescriptionKey: "Packet Tunnel startup was cancelled."]
+    )
+  }
+
+  private func beginStartup(completion: @escaping (Error?) -> Void) -> UInt64 {
+    startupLock.lock()
+    startupGeneration &+= 1
+    let previousCompletion = pendingStartCompletion
+    pendingStartCompletion = completion
+    let generation = startupGeneration
+    startupLock.unlock()
+    previousCompletion?(startupCancelledError)
+    return generation
+  }
+
+  private func isCurrentStartup(_ generation: UInt64) -> Bool {
+    startupLock.lock()
+    defer { startupLock.unlock() }
+    return startupGeneration == generation && pendingStartCompletion != nil
+  }
+
+  private func installCore(_ runtime: PacketTunnelCoreRuntime, generation: UInt64) -> Bool {
+    startupLock.lock()
+    defer { startupLock.unlock() }
+    guard startupGeneration == generation, pendingStartCompletion != nil else { return false }
+    core = runtime
+    return true
+  }
+
+  private func finishStartup(generation: UInt64, error: Error?) {
+    startupLock.lock()
+    guard startupGeneration == generation, let completion = pendingStartCompletion else {
+      startupLock.unlock()
+      return
+    }
+    pendingStartCompletion = nil
+    startupLock.unlock()
+    completion(error)
+  }
+
+  private func cancelStartupAndTakeCore() -> (PacketTunnelCoreRuntime?, ((Error?) -> Void)?) {
+    startupLock.lock()
+    startupGeneration &+= 1
+    let completion = pendingStartCompletion
+    pendingStartCompletion = nil
+    let runtime = core
+    core = nil
+    startupLock.unlock()
+    return (runtime, completion)
+  }
 
   override func startTunnel(
     options: [String: NSObject]?,
     completionHandler: @escaping (Error?) -> Void
   ) {
+    let generation = beginStartup(completion: completionHandler)
     do {
       let appGroup = try appGroupIdentifier()
       let sharedStateURL = try sharedStateURL(appGroupIdentifier: appGroup)
@@ -95,7 +154,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         throw ProviderError.coreAdapterUnavailable
       }
       let runtime = try factory()
-      core = runtime
+      guard installCore(runtime, generation: generation) else {
+        runtime.stopTun()
+        return
+      }
       runtime.setEventListener { [weak self] eventData in
         self?.sendCoreEventToContainingApp(eventData)
       }
@@ -103,37 +165,39 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       setTunnelNetworkSettings(
         networkConfiguration.makeSettings(for: configuration)
       ) { [weak self] settingsError in
-        guard let self else { return }
+        guard let self, self.isCurrentStartup(generation) else { return }
         if let settingsError {
-          self.failStartup(runtime: self.core, error: settingsError, completionHandler: completionHandler)
+          self.failStartup(runtime: runtime, generation: generation, error: settingsError)
           return
         }
 
         self.startCore(
           runtime,
+          generation: generation,
           appGroupIdentifier: appGroup,
-          configuration: configuration,
-          completionHandler: completionHandler
+          configuration: configuration
         )
       }
     } catch {
-      completionHandler(error)
+      finishStartup(generation: generation, error: error)
     }
   }
 
   private func startCore(
     _ runtime: PacketTunnelCoreRuntime,
+    generation: UInt64,
     appGroupIdentifier: String,
-    configuration: PacketTunnelConfiguration,
-    completionHandler: @escaping (Error?) -> Void
+    configuration: PacketTunnelConfiguration
   ) {
+    guard isCurrentStartup(generation) else { return }
     guard let container = FileManager.default.containerURL(
       forSecurityApplicationGroupIdentifier: appGroupIdentifier
     ) else {
       failStartup(
         runtime: runtime,
         error: ProviderError.missingAppGroupIdentifier,
-        completionHandler: completionHandler
+        generation: generation,
+        error: ProviderError.missingAppGroupIdentifier
       )
       return
     }
@@ -151,7 +215,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       failStartup(
         runtime: runtime,
         error: ProviderError.coreSetupFailed("Unable to encode Core init parameters."),
-        completionHandler: completionHandler
+        generation: generation,
+        error: ProviderError.coreSetupFailed("Unable to encode Core init parameters.")
       )
       return
     }
@@ -160,19 +225,25 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       initParameters: initJSON,
       setupParameters: configuration.setupParametersJSON
     ) { [weak self, weak runtime] message in
-      guard let self, let runtime else { return }
+      guard let self, let runtime, self.isCurrentStartup(generation) else { return }
       if let message, !message.isEmpty {
         self.failStartup(
           runtime: runtime,
-          error: ProviderError.coreSetupFailed(message),
-          completionHandler: completionHandler
+          generation: generation,
+          error: ProviderError.coreSetupFailed(message)
         )
         return
       }
 
       do {
+        guard self.isCurrentStartup(generation) else { return }
         let networkExtensionFD = try TunnelFileDescriptor.find()
+        guard self.isCurrentStartup(generation) else { return }
         let coreFD = try TunnelFileDescriptor.duplicateForCore(networkExtensionFD)
+        guard self.isCurrentStartup(generation) else {
+          _ = close(coreFD)
+          return
+        }
         let options: [String: Any] = [
           "mtu": configuration.tunMTU,
           "congestion-controller": configuration.congestionController
@@ -180,6 +251,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         let optionsData = try JSONSerialization.data(withJSONObject: options)
         let optionsJSON = String(decoding: optionsData, as: UTF8.self)
 
+        guard self.isCurrentStartup(generation) else {
+          _ = close(coreFD)
+          return
+        }
         let started = runtime.startTun(
           fileDescriptor: coreFD,
           callbacks: IOSPacketTunnelTunCallbacks(),
@@ -191,14 +266,14 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         guard started else {
           self.failStartup(
             runtime: runtime,
-            error: ProviderError.coreTunStartFailed,
-            completionHandler: completionHandler
+            generation: generation,
+            error: ProviderError.coreTunStartFailed
           )
           return
         }
-        completionHandler(nil)
+        self.finishStartup(generation: generation, error: nil)
       } catch {
-        self.failStartup(runtime: runtime, error: error, completionHandler: completionHandler)
+        self.failStartup(runtime: runtime, generation: generation, error: error)
       }
     }
   }
@@ -208,20 +283,28 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
   /// as release a partially-created TUN handler.
   private func failStartup(
     runtime: PacketTunnelCoreRuntime?,
-    error: Error,
-    completionHandler: @escaping (Error?) -> Void
+    generation: UInt64,
+    error: Error
   ) {
+    guard isCurrentStartup(generation) else { return }
     runtime?.setEventListener(nil)
     runtime?.stopTun()
+    startupLock.lock()
     if let active = core, let runtime, active === runtime { core = nil }
-    setTunnelNetworkSettings(nil) { _ in completionHandler(error) }
+    startupLock.unlock()
+    setTunnelNetworkSettings(nil) { [weak self] _ in
+      self?.finishStartup(generation: generation, error: error)
+    }
   }
 
   override func handleAppMessage(
     _ messageData: Data,
     completionHandler: ((Data?) -> Void)?
   ) {
-    guard let runtime = core else {
+    startupLock.lock()
+    let runtime = core
+    startupLock.unlock()
+    guard let runtime else {
       completionHandler?(nil)
       return
     }
@@ -288,9 +371,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     with reason: NEProviderStopReason,
     completionHandler: @escaping () -> Void
   ) {
-    core?.setEventListener(nil)
-    core?.stopTun()
-    core = nil
+    let (runtime, pendingCompletion) = cancelStartupAndTakeCore()
+    pendingCompletion?(startupCancelledError)
+    runtime?.setEventListener(nil)
+    runtime?.stopTun()
     setTunnelNetworkSettings(nil) { _ in completionHandler() }
   }
 
