@@ -59,7 +59,7 @@ class Target {
   String toString() => '$goos/$goarch';
 }
 
-String rustTargetTriple(CodeConfig code) {
+String rustTargetTriple(CodeConfig code, {String? sdkName}) {
   final arch = switch (code.targetArchitecture) {
     Architecture.arm64 => 'aarch64',
     Architecture.x64 => 'x86_64',
@@ -70,8 +70,21 @@ String rustTargetTriple(CodeConfig code) {
     OS.android when arch == 'armv7' => 'armv7-linux-androideabi',
     OS.android => '$arch-linux-android',
     OS.macOS => '$arch-apple-darwin',
+    OS.iOS => iosRustTargetTriple(
+      architecture: arch,
+      simulator: sdkName?.contains('simulator') == true,
+    ),
     OS.linux => '$arch-unknown-linux-gnu',
     OS.windows => '$arch-pc-windows-msvc',
     final other => throw BuildException('No Rust target for $other'),
   };
 }
+
+/// Rust target triple for iOS device and simulator slices.
+String iosRustTargetTriple({required String architecture, bool simulator = false}) =>
+    switch (architecture) {
+      'aarch64' when simulator => 'aarch64-apple-ios-sim',
+      'aarch64' => 'aarch64-apple-ios',
+      'x86_64' => 'x86_64-apple-ios',
+      final other => throw BuildException('No iOS Rust target for $other'),
+    };

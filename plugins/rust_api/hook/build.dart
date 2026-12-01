@@ -27,7 +27,7 @@ Map<String, String> _trimmedPathEnvironment(BuildInput input) {
   return trimmedPathEnvironment(
     checkoutDir: Directory.fromUri(input.packageRoot.resolve('../..')).path,
     toolchainDir: Directory.fromUri(input.packageRoot.resolve(_cratePath)).path,
-    targetTriple: rustTargetTriple(input.config.code),
+    targetTriple: rustTargetTriple(input.config.code, sdkName: Platform.environment['SDK_NAME']),
   );
 }
 

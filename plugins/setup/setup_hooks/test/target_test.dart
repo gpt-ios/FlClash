@@ -24,10 +24,6 @@ void main() {
         () => Target.resolve(platform: 'linux', goarch: 'riscv64'),
         throwsA(isA<BuildException>()),
       );
-      expect(
-        () => Target.resolve(platform: 'ios', goarch: 'arm64'),
-        throwsA(isA<BuildException>()),
-      );
     });
   });
 
@@ -38,6 +34,12 @@ void main() {
       Target.windowsAmd64,
       Target.windowsArm64,
     ]);
+  });
+
+  test('names Rust targets for iOS devices and simulators', () {
+    expect(iosRustTargetTriple(architecture: 'aarch64'), 'aarch64-apple-ios');
+    expect(iosRustTargetTriple(architecture: 'aarch64', simulator: true), 'aarch64-apple-ios-sim');
+    expect(iosRustTargetTriple(architecture: 'x86_64'), 'x86_64-apple-ios');
   });
 
   test('names the Rust target triple for Helper platforms', () {

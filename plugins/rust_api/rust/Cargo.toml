@@ -13,9 +13,9 @@ encoding_rs = "0.8"
 rquickjs = { version = "0.12", default-features = false }
 ropey = { version = "1.6.1", default-features = false, features = ["simd"] }
 
-# The IPC server exists so a desktop Core process can talk to the app. Android
-# loads the Core in-process, so nothing below is built into the Android library.
-[target.'cfg(not(target_os = "android"))'.dependencies]
+# IPC and global hotkeys are desktop-only. Mobile apps use their native
+# platform bridge and do not link these desktop services.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 interprocess = { version = "2", features = ["tokio"] }
 tokio = { version = "1.36", features = ["io-util", "macros", "rt", "sync", "time"] }
 global-hotkey = "0.8"
