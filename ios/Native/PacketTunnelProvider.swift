@@ -1,0 +1,191 @@
+import Foundation
+import NetworkExtension
+
+/// The narrow Go mobile API surface used by the Packet Tunnel.
+///
+/// A concrete adapter is supplied by the generated gomobile framework. Keeping
+/// the boundary explicit prevents this provider from depending on guessed
+/// generated Objective-C symbol names.
+protocol PacketTunnelCoreRuntime: AnyObject {
+  func quickSetup(
+    initParameters: String,
+    setupParameters: String,
+    completion: @escaping (String?) -> Void
+  )
+
+  func startTun(
+    fileDescriptor: Int32,
+    stack: String,
+    address: String,
+    dns: String,
+    options: String
+  ) -> Bool
+
+  func stopTun()
+}
+
+/// The extension target registers its gomobile-backed implementation before
+/// NetworkExtension starts the provider. No fake Core implementation is used.
+enum PacketTunnelCoreRuntimeRegistry {
+  static var factory: (() throws -> PacketTunnelCoreRuntime)?
+}
+
+final class PacketTunnelProvider: NEPacketTunnelProvider {
+  private enum ProviderError: LocalizedError {
+    case missingAppGroupIdentifier
+    case missingSharedState
+    case coreAdapterUnavailable
+    case coreSetupFailed(String)
+    case coreTunStartFailed
+
+    var errorDescription: String? {
+      switch self {
+      case .missingAppGroupIdentifier:
+        return "Packet Tunnel provider configuration has no App Group identifier."
+      case .missingSharedState:
+        return "FlClash shared state was not found in the App Group container."
+      case .coreAdapterUnavailable:
+        return "The generated FlClashCore gomobile adapter has not been registered."
+      case .coreSetupFailed(let message):
+        return "FlClash Core setup failed: \(message)"
+      case .coreTunStartFailed:
+        return "FlClash Core could not attach to the NetworkExtension utun descriptor."
+      }
+    }
+  }
+
+  private var core: PacketTunnelCoreRuntime?
+  private let networkConfiguration = PacketTunnelNetworkConfiguration()
+
+  override func startTunnel(
+    options: [String: NSObject]?,
+    completionHandler: @escaping (Error?) -> Void
+  ) {
+    do {
+      let appGroup = try appGroupIdentifier()
+      let sharedStateURL = try sharedStateURL(appGroupIdentifier: appGroup)
+      let sharedState = try Data(contentsOf: sharedStateURL)
+      let configuration = try PacketTunnelConfiguration(sharedStateJSON: sharedState)
+
+      guard let factory = PacketTunnelCoreRuntimeRegistry.factory else {
+        throw ProviderError.coreAdapterUnavailable
+      }
+      let runtime = try factory()
+      core = runtime
+
+      setTunnelNetworkSettings(
+        networkConfiguration.makeSettings(for: configuration)
+      ) { [weak self] settingsError in
+        guard let self else { return }
+        if let settingsError {
+          self.core = nil
+          completionHandler(settingsError)
+          return
+        }
+
+        self.startCore(
+          runtime,
+          appGroupIdentifier: appGroup,
+          configuration: configuration,
+          completionHandler: completionHandler
+        )
+      }
+    } catch {
+      completionHandler(error)
+    }
+  }
+
+  private func startCore(
+    _ runtime: PacketTunnelCoreRuntime,
+    appGroupIdentifier: String,
+    configuration: PacketTunnelConfiguration,
+    completionHandler: @escaping (Error?) -> Void
+  ) {
+    let container = FileManager.default.containerURL(
+      forSecurityApplicationGroupIdentifier: appGroupIdentifier
+    )!
+    let initParameters: [String: Any] = [
+      "home-dir": container.path,
+      "version": 0
+    ]
+    guard
+      let initData = try? JSONSerialization.data(withJSONObject: initParameters),
+      let initJSON = String(data: initData, encoding: .utf8)
+    else {
+      core = nil
+      completionHandler(ProviderError.coreSetupFailed("Unable to encode Core init parameters."))
+      return
+    }
+
+    runtime.quickSetup(
+      initParameters: initJSON,
+      setupParameters: configuration.setupParametersJSON
+    ) { [weak self, weak runtime] message in
+      guard let self, let runtime else { return }
+      if let message, !message.isEmpty {
+        self.core = nil
+        completionHandler(ProviderError.coreSetupFailed(message))
+        return
+      }
+
+      do {
+        let networkExtensionFD = try TunnelFileDescriptor.find()
+        let coreFD = try TunnelFileDescriptor.duplicateForCore(networkExtensionFD)
+        let options: [String: Any] = [
+          "mtu": configuration.tunMTU,
+          "congestion-controller": configuration.congestionController
+        ]
+        let optionsData = try JSONSerialization.data(withJSONObject: options)
+        let optionsJSON = String(decoding: optionsData, as: UTF8.self)
+
+        let started = runtime.startTun(
+          fileDescriptor: coreFD,
+          stack: configuration.stack,
+          address: self.networkConfiguration.tunAddress(for: configuration),
+          dns: self.networkConfiguration.tunDNS(for: configuration),
+          options: optionsJSON
+        )
+        guard started else {
+          self.core = nil
+          completionHandler(ProviderError.coreTunStartFailed)
+          return
+        }
+        completionHandler(nil)
+      } catch {
+        self.core = nil
+        completionHandler(error)
+      }
+    }
+  }
+
+  override func stopTunnel(
+    with reason: NEProviderStopReason,
+    completionHandler: @escaping () -> Void
+  ) {
+    core?.stopTun()
+    core = nil
+    setTunnelNetworkSettings(nil) { _ in completionHandler() }
+  }
+
+  private func appGroupIdentifier() throws -> String {
+    if let configured = (protocolConfiguration as? NETunnelProviderProtocol)?
+      .providerConfiguration?["appGroupIdentifier"] as? String,
+       !configured.isEmpty {
+      return configured
+    }
+    throw ProviderError.missingAppGroupIdentifier
+  }
+
+  private func sharedStateURL(appGroupIdentifier: String) throws -> URL {
+    guard let container = FileManager.default.containerURL(
+      forSecurityApplicationGroupIdentifier: appGroupIdentifier
+    ) else {
+      throw ProviderError.missingAppGroupIdentifier
+    }
+    let url = container.appendingPathComponent("shared_state.json", isDirectory: false)
+    guard FileManager.default.fileExists(atPath: url.path) else {
+      throw ProviderError.missingSharedState
+    }
+    return url
+  }
+}

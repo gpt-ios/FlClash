@@ -76,6 +76,22 @@ NetworkExtension-provided packet tunnel descriptor. The Go framework must be
 built from this repository's `core/mobile` package and linked into the
 extension; do not substitute a framework generated from the reference fork.
 
+## Packet Tunnel provider integration boundary
+
+The native provider now consumes the shared state and applies NetworkExtension
+settings, then calls the existing `mobile.QuickSetup` and `mobile.StartTun`
+semantics through `PacketTunnelCoreRuntime`. The interface intentionally does
+not guess gomobile-generated Objective-C names. The extension must register a
+concrete adapter built against the generated framework. Until that adapter is
+implemented and linked, startup fails explicitly with a Core-adapter-unavailable
+error. No successful VPN connection is claimed.
+
+The provider passes `home-dir` as the App Group container path, matching
+Flutter's `AppPath.homeDirPath`. The utun descriptor is duplicated before
+handoff; the Go TUN wrapper then takes ownership of the passed descriptor and
+creates its own sing-tun descriptor. Descriptor behavior still needs iOS device
+verification.
+
 ## Shared App Group filesystem
 
 Flutter's iOS `AppPath.supportDirectory` now resolves to the App Group

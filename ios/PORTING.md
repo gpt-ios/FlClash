@@ -70,6 +70,24 @@ by itself.
 See [CHANNEL_CONTRACT.md](CHANNEL_CONTRACT.md) for the exact Flutter channel
 method names, argument types, response codecs, and callback payloads.
 
+## Packet Tunnel provider lifecycle
+
+`ios/Native/PacketTunnelProvider.swift` now implements the NetworkExtension
+start/stop lifecycle: it reads the shared JSON from the App Group, decodes the
+existing VPN settings, applies `NEPacketTunnelNetworkSettings`, builds the Core
+init payload using the App Group as `home-dir`, runs the existing mobile
+QuickSetup contract, locates and duplicates the NetworkExtension utun file
+descriptor, and hands the descriptor plus the existing stack/address/DNS/TUN
+options to a narrow `PacketTunnelCoreRuntime` interface. Stop shuts down the
+Core TUN and clears NetworkExtension settings.
+
+The generated gomobile API adapter is intentionally not fabricated. The
+extension must register `PacketTunnelCoreRuntimeRegistry.factory` with a real
+adapter backed by `ClashCore.xcframework`; until that adapter and extension
+bundle target exist, the provider returns an explicit startup error rather
+than pretending the VPN connected. `TunnelFileDescriptor` and the Darwin TUN
+handoff still require device validation.
+
 ## Shared App Group filesystem
 
 On iOS, `AppPath.supportDirectory` now resolves through the
