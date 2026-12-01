@@ -15,7 +15,7 @@ out="$root/build/ios"
 xcframework="$out/ClashCore.xcframework"
 stamp="$out/ClashCore.stamp"
 tools="$out/bin"
-temporary="$out/ClashCore.build.xcframework"
+temporary="$out/.ClashCore-build/ClashCore.xcframework"
 
 # Xcode launched from the GUI may not inherit the shell's Go installation path.
 PATH="${PATH}:/opt/homebrew/bin:/usr/local/bin:/usr/local/go/bin:$HOME/go/bin"
@@ -69,6 +69,7 @@ done
 env -i "$@" "$tools/gomobile" init
 
 rm -rf "$temporary"
+mkdir -p "$(dirname "$temporary")"
 (cd "$core" && env -i "$@" \
   "$tools/gomobile" bind \
   -target=ios/arm64,iossimulator/arm64,iossimulator/amd64 \
@@ -77,6 +78,18 @@ rm -rf "$temporary"
   -ldflags="$ldflags -X=runtime.godebugDefault=$godebug" \
   -o "$temporary" \
   ./mobile)
+
+# The output basename must remain ClashCore.xcframework: gomobile derives
+# the generated framework/module name from the -o basename. A suffix such as
+# ClashCore.build.xcframework would produce the wrong module name.
+if [ ! -d "$temporary" ] || [ ! -f "$temporary/Info.plist" ] ||
+  ! find "$temporary" -name ClashCore.h -print -quit | grep -q .; then
+  echo "error: gomobile did not produce a valid ClashCore XCFramework" >&2
+  exit 1
+fi
+if command -v plutil >/dev/null 2>&1; then
+  plutil -lint "$temporary/Info.plist"
+fi
 
 # Replace the last known-good framework only after a successful bind.
 rm -rf "$xcframework"
