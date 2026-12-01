@@ -2,6 +2,7 @@ import Foundation
 import Flutter
 import NetworkExtension
 import CoreFoundation
+import Darwin
 
 /// Implements the exact Dart Service and Core MethodChannel contracts.
 /// The Go Core remains inside the Packet Tunnel process; this Runner object
@@ -300,6 +301,12 @@ final class IOSServicePlugin {
     let url = container.appendingPathComponent("core_events.jsonl", isDirectory: false)
     guard let handle = try? FileHandle(forReadingFrom: url) else { return }
     defer { try? handle.close() }
+    // Coordinate with the extension's exclusive append lock. This prevents a
+    // reader from observing a partially-written JSONL record; newline handling
+    // below remains a second guard against interrupted writes.
+    let descriptor = handle.fileDescriptor
+    guard flock(descriptor, LOCK_SH) == 0 else { return }
+    defer { _ = flock(descriptor, LOCK_UN) }
     do {
       let size = try handle.seekToEnd()
       if size < eventOffset { eventOffset = 0 }
