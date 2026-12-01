@@ -39,6 +39,10 @@ final class PacketTunnelManager {
     guard !providerBundleIdentifier.isEmpty, !appGroupIdentifier.isEmpty else {
       throw TunnelError.invalidConfiguration
     }
+    // Keep one manager/connection instance for the lifetime of this plugin.
+    // Re-loading preferences on every start replaced the connection object and
+    // could leave IOSServicePlugin observing status changes on an obsolete one.
+    if manager != nil { return }
     let managers = try await NETunnelProviderManager.loadAllFromPreferences()
     let selected = managers.first(where: { candidate in
       guard let proto = candidate.protocolConfiguration as? NETunnelProviderProtocol else {
