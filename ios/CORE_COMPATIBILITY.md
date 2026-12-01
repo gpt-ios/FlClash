@@ -52,6 +52,14 @@ NetworkExtension-provided packet tunnel descriptor. The Go framework must be
 built from this repository's `core/mobile` package and linked into the
 extension; do not substitute a framework generated from the reference fork.
 
+## Shared VPN configuration decoding
+
+`ios/Native/PacketTunnelConfiguration.swift` decodes the Flutter `SharedState`
+JSON shape used by `Service.syncState`. It validates the required `setupParams`,
+VPN enabled flag, port, and stack, and extracts the existing routing, DNS,
+proxy, MTU, and congestion fields without inventing new app settings. This is a
+configuration adapter only; it does not yet call the generated Go framework.
+
 ## Packet Tunnel descriptor ownership
 
 `ios/Native/TunnelFileDescriptor.swift` contains the NetworkExtension-side utun
