@@ -171,6 +171,11 @@ extension targets have not been created.
 
 
 
+
+## VPN status-to-Dart lifecycle reporting
+
+The Runner now observes `NEVPNStatusDidChange` for its configured provider connection. If a connection that was connecting, connected, or reasserting transitions to disconnected/invalid while Dart still requests a running session, the plugin emits the existing `stopped` map with the current revision and `failure: "service"`. A user-requested stop clears the desired-running flag first, so it does not become a spurious failure report. The observer is detached on Service.shutdown and reattached on the next init. This mapping still needs validation against actual iOS NetworkExtension status sequences and the Dart lifecycle tests.
+
 ## Packet Tunnel startup rollback
 
 The provider now rolls back a failed startup after the Core runtime has been created: it detaches the event listener, calls the existing `StopTun` entry point (which also stops listeners when `QuickSetup` has marked the Core running), clears the NetworkExtension network settings, and only then reports the startup error. This covers settings application, init-payload encoding, QuickSetup, utun descriptor acquisition, and TUN attach failures. It is source-level cleanup logic only and still requires Swift compilation and NetworkExtension lifecycle testing.
