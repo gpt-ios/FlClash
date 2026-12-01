@@ -39,13 +39,29 @@ provided by NetworkExtension and passes a duplicated descriptor to the Go core.
 See [CORE_COMPATIBILITY.md](CORE_COMPATIBILITY.md) for the concrete Go mobile API comparison and
 reference-Swift incompatibilities.
 
+## Native source groundwork
+
+`ios/Native/AppGroupStateStore.swift` provides a Foundation-only persistence
+primitive for the exact shared-state JSON sent by Dart's `syncState` method.
+It receives the App Group identifier from the host target rather than
+hard-coding a team-specific entitlement value, validates that the payload is
+a JSON object, and writes atomically to `shared_state.json`.
+
+This is only the shared-state storage primitive. It is not yet registered in
+an Xcode target, and it does not implement VPN preferences, tunnel lifecycle,
+Core routing, or event delivery. The Runner and Packet Tunnel targets must use
+the same App Group entitlement and identifier.
+
+See [CHANNEL_CONTRACT.md](CHANNEL_CONTRACT.md) for the exact Flutter channel
+method names, argument types, response codecs, and callback payloads.
+
 ## Implementation sequence
 
 1. [x] Enable the shared Go binding for the `ios` build tag.
 2. [x] Route the shared Flutter Core controller and service abstraction through the mobile
    method-channel implementation on iOS; keep Android-only manager/tile wrappers Android-only.
 3. [x] Prepare Rust iOS target triples and exclude desktop-only IPC/hotkey dependencies.
-4. [ ] Add the Flutter iOS Runner and Packet Tunnel extension targets, entitlements, and App Group.
+4. [ ] Add the Flutter iOS Runner and Packet Tunnel extension targets, entitlements, and App Group (the shared-state storage primitive is started).
 5. [ ] Bridge the existing `com.follow.clash/service` and `com.follow.clash/core` method-channel
    contracts to the tunnel coordinator and shared Go core.
 6. [ ] Map iOS VPN lifecycle, network settings, DNS, IPv4/IPv6 routes, and shared-state persistence.
