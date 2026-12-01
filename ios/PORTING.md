@@ -169,6 +169,11 @@ simulator slice is added and verified. The script has not been run in this
 workspace and is not yet attached to an Xcode target because the project and
 extension targets have not been created.
 
+
+## Generated gomobile adapter contract
+
+`ios/GOMOBILE_ADAPTER.md` records the exact exported Go package functions and callback interface signatures in `core/mobile/mobile.go`, and defines the adapter's ownership and completion requirements. In particular, the Go callback interfaces return errors for gobind; the provider-facing Swift protocols are not themselves the generated gomobile protocols. A concrete wrapper must be compiled against the generated `ClashCore.h`/Swift module rather than assuming callback selectors or byte-array conversions. The framework generation and adapter remain unverified until a macOS/Xcode build is available.
+
 ## Implementation sequence
 
 1. [x] Enable the shared Go binding for the `ios` build tag and make the shared
