@@ -132,7 +132,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     )!
     let initParameters: [String: Any] = [
       "home-dir": container.path,
-      "version": 0
+      // Core uses SDK versions >= 29 to call TunHandler.ResolveUid instead of
+      // its legacy procfs lookup. iOS has no Android SDK; this sentinel selects
+      // the callback path, whose iOS implementation correctly returns -1.
+      "version": 29
     ]
     guard
       let initData = try? JSONSerialization.data(withJSONObject: initParameters),

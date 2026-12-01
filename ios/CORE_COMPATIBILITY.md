@@ -106,6 +106,14 @@ iOS's no-op socket-protection callback and returns `-1` / empty string for
 Android-only UID and package ownership lookups; iOS does not expose those
 Android capabilities.
 
+## Go mobile InitParams version
+
+The Go Core `InitParams.Version` is used as an Android SDK threshold: values
+below 29 trigger procfs ownership lookup, while 29 and above use the mobile
+`TunHandler.ResolveUid` callback. The iOS provider therefore sends 29 as a
+sentinel so iOS uses the callback implementation (`-1`, no process owner),
+not as a claim about an iOS SDK level.
+
 ## Runner service bridge
 
 The Runner-side bridge implements the six Dart service methods and forwards

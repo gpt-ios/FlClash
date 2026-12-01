@@ -100,6 +100,22 @@ Runner-side event-drain/notification bridge is still required before Dart event
 listeners receive them. The generated gomobile runtime adapter remains a
 separate required integration and is not yet implemented.
 
+## Go Core binding preparation
+
+The Packet Tunnel init payload now uses `version: 29`. In the target Go Core,
+`InitParams.Version` selects whether process ownership uses the legacy procfs
+lookup (`<29`) or the `TunHandler.ResolveUid` callback (`>=29`). iOS must use
+the callback path; the iOS callback intentionally returns `-1` because iOS does
+not expose Android-style UID/package ownership. This value is a compatibility
+sentinel, not an iOS SDK version.
+
+`ios/scripts/bind_core.sh` installs the pinned `golang.org/x/mobile`
+`gomobile` and `gobind` tools into the build output rather than trying to build
+them as undeclared dependencies of `core/go.mod`, then runs `gomobile init`
+before binding. It remains unexecuted: this environment has no macOS/Xcode iOS
+SDK, so generated framework symbols and the final XCFramework still need to be
+verified on macOS.
+
 ## Runner MethodChannel bridge
 
 `ios/Native/IOSServicePlugin.swift` implements the target Dart
