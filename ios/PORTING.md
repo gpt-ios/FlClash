@@ -170,6 +170,11 @@ workspace and is not yet attached to an Xcode target because the project and
 extension targets have not been created.
 
 
+
+## Packet Tunnel startup rollback
+
+The provider now rolls back a failed startup after the Core runtime has been created: it detaches the event listener, calls the existing `StopTun` entry point (which also stops listeners when `QuickSetup` has marked the Core running), clears the NetworkExtension network settings, and only then reports the startup error. This covers settings application, init-payload encoding, QuickSetup, utun descriptor acquisition, and TUN attach failures. It is source-level cleanup logic only and still requires Swift compilation and NetworkExtension lifecycle testing.
+
 ## Generated gomobile adapter contract
 
 `ios/GOMOBILE_ADAPTER.md` records the exact exported Go package functions and callback interface signatures in `core/mobile/mobile.go`, and defines the adapter's ownership and completion requirements. In particular, the Go callback interfaces return errors for gobind; the provider-facing Swift protocols are not themselves the generated gomobile protocols. A concrete wrapper must be compiled against the generated `ClashCore.h`/Swift module rather than assuming callback selectors or byte-array conversions. The framework generation and adapter remain unverified until a macOS/Xcode build is available.
