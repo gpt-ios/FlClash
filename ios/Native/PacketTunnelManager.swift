@@ -101,4 +101,8 @@ final class PacketTunnelManager {
   var status: NEVPNStatus {
     manager?.connection.status ?? .invalid
   }
+
+  var vpnConnection: NEVPNConnection? {
+    manager?.connection
+  }
 }
