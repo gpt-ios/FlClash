@@ -25,6 +25,10 @@ if [ -z "$go" ]; then
   echo "error: building FlClashCore requires Go on PATH" >&2
   exit 1
 fi
+if ! command -v xcrun >/dev/null 2>&1 || ! xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
+  echo "error: building FlClashCore requires Xcode and the iPhoneOS SDK; select a full Xcode installation with xcode-select" >&2
+  exit 1
+fi
 
 config_value() {
   sed -n "s/^$1:[[:space:]]*//p" "$root/build_config.yaml" | tr -d "\"'"
