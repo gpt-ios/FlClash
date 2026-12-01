@@ -164,8 +164,17 @@ Runner advances its read offset only through complete newline-terminated JSONL
 records, so a concurrent partial append is retried on the next poll. Queue
 rotation/retention and cross-process stress tests remain outstanding.
 
-Full asynchronous tunnel status monitoring and cancellation race tests also
-remain outstanding.
+The service revision state is now internally protected by an NSLock, and
+start/stop continuations re-check their revision on the main queue after
+asynchronous preference loading. Stale work is discarded before it can issue
+an obsolete NetworkExtension start/stop request. This narrows the cancellation
+race window, but real status-sequence and rapid-toggle tests still require iOS.
+
+The Runner event reader now takes a shared advisory file lock while reading,
+matching the extension's exclusive append lock. This avoids reading while a
+writer is in the middle of a record. Queue acknowledgement, crash-safe cursor
+persistence, compaction/retention, and cross-process stress tests remain
+outstanding.
 
 ## Shared App Group filesystem
 
