@@ -58,6 +58,15 @@ a single `stopped` report in the `{revision, failure}` map shape expected by
 `Service`. It is a coordinator primitive only; it is not yet wired to a Flutter
 MethodChannel or `NEPacketTunnelProvider`.
 
+`ios/Native/PacketTunnelManager.swift` adds the app-process NetworkExtension
+preference and lifecycle adapter: it creates/loads the matching
+`NETunnelProviderManager`, configures the provider bundle ID and App Group,
+starts with a command revision option, stops the VPN connection, and exposes
+connected runtime in epoch milliseconds. The identifiers are injected from
+build configuration; no Team ID or bundle ID is guessed. This manager still
+requires a real Packet Tunnel extension target and does not start the Go Core
+by itself.
+
 See [CHANNEL_CONTRACT.md](CHANNEL_CONTRACT.md) for the exact Flutter channel
 method names, argument types, response codecs, and callback payloads.
 
