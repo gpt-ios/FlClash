@@ -113,8 +113,9 @@ sentinel, not an iOS SDK version.
 `gomobile` and `gobind` tools separately into the build output, runs
 `gomobile init`, isolates the Go host-tool environment from inherited cross-compile
 flags, and only replaces the last successful framework after a new bind succeeds.
-It avoids dynamically evaluating inherited environment values. It does not yet
-produce a simulator slice.
+It avoids dynamically evaluating inherited environment values and prepends its
+local tool directory to `PATH` so gomobile can resolve the matching `gobind`.
+It does not yet produce a simulator slice.
 
 The script still installs/builds the pinned tools from the `core/go.mod` tool
 requirements rather than relying on an undeclared global gomobile install. It does
@@ -219,6 +220,13 @@ extension targets have not been created.
 
 
 
+
+
+`PacketTunnelManager.prepare()` now retains the initially loaded manager and its
+`NEVPNConnection` instance for the plugin lifetime. This prevents a later
+preference reload from replacing the connection object while the Runner is
+observing its VPN status notifications. Initial concurrent `prepare()` calls
+and real NetworkExtension notification behavior still need device-side testing.
 
 ## VPN status-to-Dart lifecycle reporting
 
