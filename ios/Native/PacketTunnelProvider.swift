@@ -141,8 +141,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       let initData = try? JSONSerialization.data(withJSONObject: initParameters),
       let initJSON = String(data: initData, encoding: .utf8)
     else {
-      core = nil
-      completionHandler(ProviderError.coreSetupFailed("Unable to encode Core init parameters."))
+      failStartup(
+        runtime: runtime,
+        error: ProviderError.coreSetupFailed("Unable to encode Core init parameters."),
+        completionHandler: completionHandler
+      )
       return
     }
 
@@ -203,7 +206,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
   ) {
     runtime?.setEventListener(nil)
     runtime?.stopTun()
-    if core === runtime { core = nil }
+    if let active = core, let runtime, active === runtime { core = nil }
     setTunnelNetworkSettings(nil) { _ in completionHandler(error) }
   }
 
