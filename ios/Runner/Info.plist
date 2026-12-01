@@ -18,6 +18,14 @@
   <string>$(FLUTTER_BUILD_NUMBER)</string>
   <key>LSRequiresIPhoneOS</key>
   <true/>
+  <key>NSCameraUsageDescription</key>
+  <string>FlClash uses the camera to scan configuration QR codes.</string>
+  <key>NSPhotoLibraryUsageDescription</key>
+  <string>FlClash uses photo library access when you select an image or QR code.</string>
+  <key>NSPhotoLibraryAddUsageDescription</key>
+  <string>FlClash needs permission to save images when you request an export.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>FlClash may connect to proxy servers and services on your local network.</string>
   <key>UIApplicationSupportsIndirectInputEvents</key>
   <true/>
   <key>UILaunchStoryboardName</key>
