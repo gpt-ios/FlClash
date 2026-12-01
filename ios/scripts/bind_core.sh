@@ -53,7 +53,7 @@ fi
 # Keep the environment deterministic without eval'ing arbitrary environment values.
 # Preserve only Go/toolchain and Apple SDK settings needed by gomobile/cgo.
 set --
-for name in HOME PATH TMPDIR DEVELOPER_DIR SDKROOT GOPATH GOMODCACHE GOPROXY GOSUMDB GOTOOLCHAIN GOENV GOFLAGS GOEXPERIMENT GOOS GOARCH CGO_ENABLED CC CXX CGO_CFLAGS CGO_CPPFLAGS CGO_CXXFLAGS CGO_LDFLAGS; do
+for name in HOME PATH TMPDIR DEVELOPER_DIR SDKROOT GOPATH GOMODCACHE GOPROXY GOSUMDB GOTOOLCHAIN GOENV; do
   eval 'value=${'"$name"'-}'
   if [ -n "$value" ]; then
     set -- "$@" "$name=$value"
