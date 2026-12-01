@@ -26,22 +26,33 @@ The iOS build must generate an iOS arm64 framework from `core/mobile` with gomob
 it into both the app and the packet-tunnel extension. The extension owns the TUN file descriptor
 provided by NetworkExtension and passes a duplicated descriptor to the Go core.
 
+## Platform build preparation
+
+- Dart platform routing now selects the mobile Core service for iOS without loading Android
+  manager/tile wrappers.
+- The Rust native-assets target mapper includes iOS device and simulator triples.
+- Desktop-only Rust IPC and global-hotkey dependencies are excluded from iOS; the shared
+  bindings resolve to the existing unsupported-platform stubs on mobile.
+- Rust target mapping tests cover iOS device and simulator triples. They are committed but
+  have not been run in a macOS/Xcode build environment.
+
 ## Implementation sequence
 
 1. [x] Enable the shared Go binding for the `ios` build tag.
 2. [x] Route the shared Flutter Core controller and service abstraction through the mobile
    method-channel implementation on iOS; keep Android-only manager/tile wrappers Android-only.
-3. [ ] Add the Flutter iOS Runner and Packet Tunnel extension targets, entitlements, and App Group.
-4. [ ] Bridge the existing `com.follow.clash/service` and `com.follow.clash/core` method-channel
+3. [x] Prepare Rust iOS target triples and exclude desktop-only IPC/hotkey dependencies.
+4. [ ] Add the Flutter iOS Runner and Packet Tunnel extension targets, entitlements, and App Group.
+5. [ ] Bridge the existing `com.follow.clash/service` and `com.follow.clash/core` method-channel
    contracts to the tunnel coordinator and shared Go core.
-5. [ ] Map iOS VPN lifecycle, network settings, DNS, IPv4/IPv6 routes, and shared-state persistence.
-6. [ ] Verify parity for every platform-neutral Android workflow and document unavoidable Apple
+6. [ ] Map iOS VPN lifecycle, network settings, DNS, IPv4/IPv6 routes, and shared-state persistence.
+7. [ ] Verify parity for every platform-neutral Android workflow and document unavoidable Apple
    platform restrictions.
-7. [ ] Build and test on a macOS/Xcode host with a valid Network Extension provisioning profile.
+8. [ ] Build and test on a macOS/Xcode host with a valid Network Extension provisioning profile.
 
 ## Validation status
 
-The Go binding build tag and Dart-side mobile service routing are committed. The iOS Xcode
-Runner/Packet Tunnel targets, signing, gomobile framework generation, native channel handlers,
-and device VPN tests are not yet implemented or verified. This repository has no iOS project
-at this point, so an iOS build cannot yet be run from the current branch.
+The Go build tag, Dart mobile-service routing, and initial Rust iOS target/dependency gating are
+committed. No iOS Xcode project or Packet Tunnel target exists on this branch yet. There is no
+macOS/Xcode build or device VPN validation available, so these changes must not be treated as
+a working iOS app until the native targets, signing, framework generation, and tunnel tests pass.
