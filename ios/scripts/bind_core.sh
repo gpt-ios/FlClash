@@ -3,8 +3,8 @@
 # Run from an Xcode Run Script phase with PLATFORM_NAME=iphoneos.
 set -eu
 
-if [ "${PLATFORM_NAME:-iphoneos}" != "iphoneos" ]; then
-  echo "error: FlClashCore currently builds for iOS arm64 devices only; got ${PLATFORM_NAME}" >&2
+if [ "${PLATFORM_NAME:-iphoneos}" != "iphoneos" ] && [ "${PLATFORM_NAME:-iphoneos}" != "iphonesimulator" ]; then
+  echo "error: FlClashCore supports iOS device and simulator builds only; got ${PLATFORM_NAME}" >&2
   exit 1
 fi
 
@@ -25,8 +25,8 @@ if [ -z "$go" ]; then
   echo "error: building FlClashCore requires Go on PATH" >&2
   exit 1
 fi
-if ! command -v xcrun >/dev/null 2>&1 || ! xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
-  echo "error: building FlClashCore requires Xcode and the iPhoneOS SDK; select a full Xcode installation with xcode-select" >&2
+if ! command -v xcrun >/dev/null 2>&1 || ! xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1 || ! xcrun --sdk iphonesimulator --show-sdk-path >/dev/null 2>&1; then
+  echo "error: building FlClashCore requires Xcode with both iPhoneOS and iPhoneSimulator SDKs; select a full Xcode installation with xcode-select" >&2
   exit 1
 fi
 
@@ -71,7 +71,7 @@ env -i "$@" "$tools/gomobile" init
 rm -rf "$temporary"
 (cd "$core" && env -i "$@" \
   "$tools/gomobile" bind \
-  -target=ios/arm64 \
+  -target=ios/arm64,iossimulator/arm64,iossimulator/amd64 \
   -iosversion="${IPHONEOS_DEPLOYMENT_TARGET:-15.0}" \
   -tags="$tags" \
   -ldflags="$ldflags -X=runtime.godebugDefault=$godebug" \
