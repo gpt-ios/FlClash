@@ -121,12 +121,9 @@ requirements rather than relying on an undeclared global gomobile install. It do
 not claim that the Apple framework build has succeeded; macOS/Xcode execution is
 still required.
 
-`ios/scripts/bind_core.sh` previously described installing the pinned `golang.org/x/mobile`
-`gomobile` and `gobind` tools into the build output rather than trying to build
-them as undeclared dependencies of `core/go.mod`, then runs `gomobile init`
-before binding. It remains unexecuted: this environment has no macOS/Xcode iOS
-SDK, so generated framework symbols and the final XCFramework still need to be
-verified on macOS.
+The script has not been executed in this environment: there is no macOS/Xcode
+iOS SDK here. Generated framework symbols and the final XCFramework still need
+to be verified on macOS.
 
 
 ## Runner and Packet Tunnel target templates
