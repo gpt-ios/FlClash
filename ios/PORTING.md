@@ -52,6 +52,12 @@ an Xcode target, and it does not implement VPN preferences, tunnel lifecycle,
 Core routing, or event delivery. The Runner and Packet Tunnel targets must use
 the same App Group entitlement and identifier.
 
+`ios/Native/ServiceCommandState.swift` captures the monotonically increasing
+start/stop revision contract used by Dart. It rejects stale commands and emits
+a single `stopped` report in the `{revision, failure}` map shape expected by
+`Service`. It is a coordinator primitive only; it is not yet wired to a Flutter
+MethodChannel or `NEPacketTunnelProvider`.
+
 See [CHANNEL_CONTRACT.md](CHANNEL_CONTRACT.md) for the exact Flutter channel
 method names, argument types, response codecs, and callback payloads.
 
