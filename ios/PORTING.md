@@ -132,9 +132,13 @@ to be verified on macOS.
 Initial iOS target source templates now live under `ios/Runner` and
 `ios/PacketTunnel`:
 
-- Runner `AppDelegate.swift` registers the generated Flutter plugins and the
-  FlClash native channels with the root Flutter view controller's messenger.
-- Runner `Info.plist` declares the two FlClash build-setting substitutions.
+- Runner `AppDelegate.swift` implements `FlutterImplicitEngineDelegate` and
+  registers generated plugins plus FlClash native channels with the implicit
+  engine's application registrar (rather than assuming a window/root controller
+  already exists during launch).
+- Runner `Info.plist` declares the FlClash build-setting substitutions and the
+  camera/photo/local-network usage descriptions required by existing Flutter
+  plugins and local proxy connections.
 - Runner and Packet Tunnel entitlements request the same App Group; the
   extension additionally requests the `packet-tunnel-provider` NetworkExtension
   entitlement.
