@@ -23,7 +23,67 @@ final class PacketTunnelManager {
   private let providerBundleIdentifier: String
   private let appGroupIdentifier: String
   private let localizedDescription: String
-  private var manager: NETunnelProviderManager?
+  private let stateLock = NSLock()
+  private var storedManager: NETunnelProviderManager?
+  private var preparationTask: Task<NETunnelProviderManager, Error>?
+
+  private var manager: NETunnelProviderManager? {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    return storedManager
+  }
+
+  private func sharedPreparationTask() -> Task<NETunnelProviderManager, Error> {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    if let storedManager {
+      return Task { storedManager }
+    }
+    if let preparationTask {
+      return preparationTask
+    }
+
+    let providerBundleIdentifier = self.providerBundleIdentifier
+    let appGroupIdentifier = self.appGroupIdentifier
+    let localizedDescription = self.localizedDescription
+    let task = Task<NETunnelProviderManager, Error> {
+      let managers = try await NETunnelProviderManager.loadAllFromPreferences()
+      let selected = managers.first(where: { candidate in
+        guard let proto = candidate.protocolConfiguration as? NETunnelProviderProtocol else {
+          return false
+        }
+        return proto.providerBundleIdentifier == providerBundleIdentifier
+      }) ?? NETunnelProviderManager()
+
+      let proto = NETunnelProviderProtocol()
+      proto.providerBundleIdentifier = providerBundleIdentifier
+      proto.serverAddress = "FlClash"
+      proto.providerConfiguration = ["appGroupIdentifier": appGroupIdentifier]
+      selected.protocolConfiguration = proto
+      selected.localizedDescription = localizedDescription
+      selected.isEnabled = true
+      try await selected.saveToPreferences()
+      try await selected.loadFromPreferences()
+      return selected
+    }
+    preparationTask = task
+    return task
+  }
+
+  private func storePreparedManager(_ prepared: NETunnelProviderManager) {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    if storedManager == nil {
+      storedManager = prepared
+    }
+    preparationTask = nil
+  }
+
+  private func clearPreparationTask() {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    preparationTask = nil
+  }
 
   init(
     providerBundleIdentifier: String,
@@ -39,28 +99,17 @@ final class PacketTunnelManager {
     guard !providerBundleIdentifier.isEmpty, !appGroupIdentifier.isEmpty else {
       throw TunnelError.invalidConfiguration
     }
-    // Keep one manager/connection instance for the lifetime of this plugin.
-    // Re-loading preferences on every start replaced the connection object and
-    // could leave IOSServicePlugin observing status changes on an obsolete one.
+    // All concurrent callers await the same preference-load/save task.
+    // This avoids racing manager instances during first launch or rapid init/start.
     if manager != nil { return }
-    let managers = try await NETunnelProviderManager.loadAllFromPreferences()
-    let selected = managers.first(where: { candidate in
-      guard let proto = candidate.protocolConfiguration as? NETunnelProviderProtocol else {
-        return false
-      }
-      return proto.providerBundleIdentifier == providerBundleIdentifier
-    }) ?? NETunnelProviderManager()
-
-    let proto = NETunnelProviderProtocol()
-    proto.providerBundleIdentifier = providerBundleIdentifier
-    proto.serverAddress = "FlClash"
-    proto.providerConfiguration = ["appGroupIdentifier": appGroupIdentifier]
-    selected.protocolConfiguration = proto
-    selected.localizedDescription = localizedDescription
-    selected.isEnabled = true
-    try await selected.saveToPreferences()
-    try await selected.loadFromPreferences()
-    manager = selected
+    let task = sharedPreparationTask()
+    do {
+      let prepared = try await task.value
+      storePreparedManager(prepared)
+    } catch {
+      clearPreparationTask()
+      throw error
+    }
   }
 
   /// Starts synchronously after preferences have been prepared. Keeping the
