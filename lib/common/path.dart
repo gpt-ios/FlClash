@@ -5,6 +5,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:flutter/services.dart';
 
 class AppPath {
   static AppPath? _instance;
@@ -14,8 +15,27 @@ class AppPath {
   Completer<Directory> cacheDir = Completer();
 
   @visibleForTesting
+  static const MethodChannel _appGroupChannel =
+      MethodChannel('com.follow.clash/app_group');
+
+  static Future<Directory> _iosAppGroupDirectory() async {
+    final path = await _appGroupChannel.invokeMethod<String>(
+      'getContainerPath',
+    );
+    if (path == null || path.isEmpty) {
+      throw StateError(
+        'The iOS App Group container is unavailable. Check the shared '
+        'App Group entitlement and FlClashAppGroupIdentifier Info.plist key.',
+      );
+    }
+    final directory = Directory(path);
+    await directory.create(recursive: true);
+    return directory;
+  }
+
+  @visibleForTesting
   static Future<Directory> Function() supportDirectory =
-      getApplicationSupportDirectory;
+      Platform.isIOS ? _iosAppGroupDirectory : getApplicationSupportDirectory;
 
   @visibleForTesting
   static Future<Directory> Function() temporaryDirectory =

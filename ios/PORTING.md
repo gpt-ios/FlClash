@@ -70,6 +70,26 @@ by itself.
 See [CHANNEL_CONTRACT.md](CHANNEL_CONTRACT.md) for the exact Flutter channel
 method names, argument types, response codecs, and callback payloads.
 
+## Shared App Group filesystem
+
+On iOS, `AppPath.supportDirectory` now resolves through the
+`com.follow.clash/app_group` Flutter channel to the signed App Group container.
+All existing FlClash data rooted at `AppPath.homeDirPath` therefore shares one
+filesystem location across the Runner and Packet Tunnel: database, profiles,
+configuration, scripts, provider caches, and related files. Android and desktop
+continue using `path_provider` unchanged.
+
+`ios/Native/AppGroupPathProvider.swift` implements the matching
+`getContainerPath` method. The Runner must register it with the Flutter binary
+messenger during engine setup, and its Info.plist must define
+`FlClashAppGroupIdentifier` to the same App Group enabled in both targets'
+entitlements. The extension reads the same container directly using
+`FileManager.containerURL`; it does not need the Flutter channel. The handler
+is source groundwork only until an iOS Runner target is created and registered.
+
+This switches the iOS data root for a consistent shared filesystem; it does
+not yet implement migration of data from an earlier standalone iOS sandbox.
+
 ## iOS Go framework build
 
 `ios/scripts/bind_core.sh` builds the existing `core/mobile` package with gomobile

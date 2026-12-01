@@ -76,6 +76,16 @@ NetworkExtension-provided packet tunnel descriptor. The Go framework must be
 built from this repository's `core/mobile` package and linked into the
 extension; do not substitute a framework generated from the reference fork.
 
+## Shared App Group filesystem
+
+Flutter's iOS `AppPath.supportDirectory` now resolves to the App Group
+container via `com.follow.clash/app_group.getContainerPath`. Existing app data
+paths are derived from that root, so the database, profiles, config, scripts,
+and provider caches are visible to both app and extension. The Swift
+`AppGroupPathProvider` reads `FlClashAppGroupIdentifier` from Runner Info.plist
+and returns the signed container path. It still needs registration in the
+Runner Flutter engine and matching App Group entitlements on both targets.
+
 ## Shared VPN configuration decoding
 
 `ios/Native/PacketTunnelConfiguration.swift` decodes the Flutter `SharedState`
