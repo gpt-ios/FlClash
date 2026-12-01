@@ -59,8 +59,10 @@ final class PacketTunnelManager {
     manager = selected
   }
 
-  func start(revision: Int) async throws {
-    if manager == nil { try await prepare() }
+  /// Starts synchronously after preferences have been prepared. Keeping the
+  /// final NetworkExtension call synchronous lets the Runner serialize it with
+  /// newer start/stop intents on the main queue.
+  func startPrepared(revision: Int) throws {
     guard let manager else { throw TunnelError.managerUnavailable }
     try manager.connection.startVPNTunnel(options: ["revision": NSNumber(value: revision)])
   }
