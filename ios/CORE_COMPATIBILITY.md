@@ -101,7 +101,10 @@ provider returns the raw response bytes; Dart continues decoding the same JSON
 response envelope and spill-file references. Core event bytes are currently
 persisted as JSONL in the App Group; the Runner still needs a reliable drain and
 Dart MethodChannel delivery implementation. The extension remains the sole
-owner of the Go Core instance.
+owner of the Go Core instance. The TUN callback adapter returns `true` for
+iOS's no-op socket-protection callback and returns `-1` / empty string for
+Android-only UID and package ownership lookups; iOS does not expose those
+Android capabilities.
 
 ## Shared App Group filesystem
 

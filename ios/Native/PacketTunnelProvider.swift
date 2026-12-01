@@ -1,6 +1,21 @@
 import Foundation
 import NetworkExtension
 
+/// iOS has no Android per-app UID/package lookup or VpnService protect call.
+/// The callbacks therefore report no process owner and treat protection as a
+/// successful no-op, matching the iOS platform boundary.
+protocol PacketTunnelTunCallbacks: AnyObject {
+  func protect(_ fileDescriptor: Int32) -> Bool
+  func resolveUid(protocol protocolNumber: Int32, source: String, target: String) -> Int32
+  func resolvePackage(uid: Int32) -> String
+}
+
+final class IOSPacketTunnelTunCallbacks: PacketTunnelTunCallbacks {
+  func protect(_ fileDescriptor: Int32) -> Bool { true }
+  func resolveUid(protocol protocolNumber: Int32, source: String, target: String) -> Int32 { -1 }
+  func resolvePackage(uid: Int32) -> String { "" }
+}
+
 /// The narrow Go mobile API surface used by the Packet Tunnel.
 ///
 /// A concrete adapter is supplied by the generated gomobile framework. Keeping
@@ -15,6 +30,7 @@ protocol PacketTunnelCoreRuntime: AnyObject {
 
   func startTun(
     fileDescriptor: Int32,
+    callbacks: PacketTunnelTunCallbacks,
     stack: String,
     address: String,
     dns: String,
@@ -150,6 +166,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
         let started = runtime.startTun(
           fileDescriptor: coreFD,
+          callbacks: IOSPacketTunnelTunCallbacks(),
           stack: configuration.stack,
           address: self.networkConfiguration.tunAddress(for: configuration),
           dns: self.networkConfiguration.tunDNS(for: configuration),
