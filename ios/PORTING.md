@@ -115,8 +115,8 @@ sentinel, not an iOS SDK version.
 flags, and only replaces the last successful framework after a new bind succeeds.
 It avoids dynamically evaluating inherited environment values and prepends its
 local tool directory to `PATH` so gomobile can resolve the matching `gobind`.
-It checks for the Xcode iPhoneOS SDK before starting and does not yet produce
-a simulator slice.
+It checks for both Xcode iPhoneOS and iPhoneSimulator SDKs and requests device
+arm64 plus simulator arm64/x86_64 slices in one XCFramework bind.
 
 The script still installs/builds the pinned tools from the `core/go.mod` tool
 requirements rather than relying on an undeclared global gomobile install. It does
@@ -124,8 +124,8 @@ not claim that the Apple framework build has succeeded; macOS/Xcode execution is
 still required.
 
 The script has not been executed in this environment: there is no macOS/Xcode
-iOS SDK here. Generated framework symbols and the final XCFramework still need
-to be verified on macOS.
+iOS SDK here. The multi-platform gomobile invocation, generated framework
+slices, and final XCFramework still need to be verified on macOS.
 
 
 ## Runner and Packet Tunnel target templates
