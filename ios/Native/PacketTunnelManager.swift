@@ -69,6 +69,26 @@ final class PacketTunnelManager {
     manager?.connection.stopVPNTunnel()
   }
 
+  /// Forwards the existing Flutter Core channel payload to the one Core
+  /// instance running inside the Packet Tunnel process.
+  func sendProviderMessage(_ data: Data) async throws -> Data? {
+    guard
+      let session = manager?.connection as? NETunnelProviderSession,
+      manager?.connection.status == .connected
+    else {
+      throw TunnelError.managerUnavailable
+    }
+    return try await withCheckedThrowingContinuation { continuation in
+      do {
+        try session.sendProviderMessage(data) { response in
+          continuation.resume(returning: response)
+        }
+      } catch {
+        continuation.resume(throwing: error)
+      }
+    }
+  }
+
   /// Unix epoch milliseconds, matching the Dart Service.getRunTime contract.
   var runTimeMilliseconds: Int64 {
     guard

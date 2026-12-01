@@ -92,6 +92,17 @@ handoff; the Go TUN wrapper then takes ownership of the passed descriptor and
 creates its own sing-tun descriptor. Descriptor behavior still needs iOS device
 verification.
 
+## Core RPC transport
+
+The Core channel's existing `invokeMethod` JSON string is forwarded unchanged
+from the app to `NETunnelProviderSession.sendProviderMessage`, then passed to
+`mobile.InvokeMethod` inside the extension through the runtime adapter. The
+provider returns the raw response bytes; Dart continues decoding the same JSON
+response envelope and spill-file references. Core event bytes are currently
+persisted as JSONL in the App Group; the Runner still needs a reliable drain and
+Dart MethodChannel delivery implementation. The extension remains the sole
+owner of the Go Core instance.
+
 ## Shared App Group filesystem
 
 Flutter's iOS `AppPath.supportDirectory` now resolves to the App Group

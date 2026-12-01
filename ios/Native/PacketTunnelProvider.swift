@@ -21,6 +21,13 @@ protocol PacketTunnelCoreRuntime: AnyObject {
     options: String
   ) -> Bool
 
+  func invokeMethod(
+    request: String,
+    completion: @escaping (Data?) -> Void
+  )
+
+  func setEventListener(_ listener: ((Data) -> Void)?)
+
   func stopTun()
 }
 
@@ -72,6 +79,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       }
       let runtime = try factory()
       core = runtime
+      runtime.setEventListener { [weak self] eventData in
+        self?.sendCoreEventToContainingApp(eventData)
+      }
 
       setTunnelNetworkSettings(
         networkConfiguration.makeSettings(for: configuration)
@@ -158,10 +168,50 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
   }
 
+  override func handleAppMessage(
+    _ messageData: Data,
+    completionHandler: ((Data?) -> Void)?
+  ) {
+    guard let runtime = core else {
+      completionHandler?(nil)
+      return
+    }
+    guard let request = String(data: messageData, encoding: .utf8) else {
+      completionHandler?(nil)
+      return
+    }
+    runtime.invokeMethod(request: request) { response in
+      completionHandler?(response)
+    }
+  }
+
+  /// NetworkExtension does not provide unsolicited provider messages. Events
+  /// are retained in the shared App Group queue for the Runner to drain when
+  /// it next performs a provider-message round trip.
+  private func sendCoreEventToContainingApp(_ eventData: Data) {
+    guard let appGroup = try? appGroupIdentifier(),
+          let container = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: appGroup
+          ) else { return }
+    let eventsURL = container.appendingPathComponent("core_events.jsonl", isDirectory: false)
+    guard let handle = try? FileHandle(forWritingTo: eventsURL) else {
+      FileManager.default.createFile(atPath: eventsURL.path, contents: eventData + Data([0x0A]))
+      return
+    }
+    defer { try? handle.close() }
+    do {
+      try handle.seekToEnd()
+      try handle.write(contentsOf: eventData + Data([0x0A]))
+    } catch {
+      // Events are best-effort; Core RPC remains available independently.
+    }
+  }
+
   override func stopTunnel(
     with reason: NEProviderStopReason,
     completionHandler: @escaping () -> Void
   ) {
+    core?.setEventListener(nil)
     core?.stopTun()
     core = nil
     setTunnelNetworkSettings(nil) { _ in completionHandler() }

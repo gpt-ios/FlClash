@@ -88,6 +88,18 @@ bundle target exist, the provider returns an explicit startup error rather
 than pretending the VPN connected. `TunnelFileDescriptor` and the Darwin TUN
 handoff still require device validation.
 
+## Core RPC process boundary
+
+The Packet Tunnel provider now exposes `handleAppMessage` and forwards the
+UTF-8 JSON request to the same Core runtime that owns the TUN. The app-side
+`PacketTunnelManager.sendProviderMessage` sends the payload through
+`NETunnelProviderSession`, returning the Core response bytes unchanged so the
+Dart `Uint8List` and response-envelope/spill-file contract can be preserved.
+Core event callbacks are currently appended to an App Group JSONL queue; a
+Runner-side event-drain/notification bridge is still required before Dart event
+listeners receive them. The generated gomobile runtime adapter remains a
+separate required integration and is not yet implemented.
+
 ## Shared App Group filesystem
 
 On iOS, `AppPath.supportDirectory` now resolves through the
