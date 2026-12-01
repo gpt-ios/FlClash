@@ -106,6 +106,16 @@ iOS's no-op socket-protection callback and returns `-1` / empty string for
 Android-only UID and package ownership lookups; iOS does not expose those
 Android capabilities.
 
+## Runner service bridge
+
+The Runner-side bridge implements the six Dart service methods and forwards
+`invokeMethod` to the extension. Core replies are returned as Flutter typed
+bytes, and queued Core event lines are polled from the App Group and delivered
+as typed bytes. The Runner must register the bridge through
+`IOSNativePluginRegistry` from its Flutter engine setup. The source has not
+been compiled against a generated Flutter iOS project; lifecycle status
+notifications and concurrent start/stop behavior still need integration tests.
+
 ## Shared App Group filesystem
 
 Flutter's iOS `AppPath.supportDirectory` now resolves to the App Group

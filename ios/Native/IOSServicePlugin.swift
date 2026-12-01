@@ -1,0 +1,262 @@
+import Foundation
+import Flutter
+import NetworkExtension
+import CoreFoundation
+
+/// Implements the exact Dart Service and Core MethodChannel contracts.
+/// The Go Core remains inside the Packet Tunnel process; this Runner object
+/// only forwards RPC through NETunnelProviderSession.
+@available(iOS 15.0, *)
+final class IOSServicePlugin {
+  private enum PluginError: LocalizedError {
+    case missingAppGroupIdentifier
+    case missingProviderBundleIdentifier
+    case invalidRevision
+    case invalidCoreRequest
+    case providerUnavailable
+
+    var errorDescription: String? {
+      switch self {
+      case .missingAppGroupIdentifier:
+        return "FlClashAppGroupIdentifier is missing from Runner Info.plist."
+      case .missingProviderBundleIdentifier:
+        return "FlClashPacketTunnelBundleIdentifier is missing from Runner Info.plist."
+      case .invalidRevision:
+        return "Service command revision must be an integer."
+      case .invalidCoreRequest:
+        return "Core invokeMethod argument must be a JSON string."
+      case .providerUnavailable:
+        return "The FlClash Packet Tunnel provider is not connected."
+      }
+    }
+  }
+
+  private let messenger: FlutterBinaryMessenger
+  private let serviceChannel: FlutterMethodChannel
+  private let coreChannel: FlutterMethodChannel
+  private let appGroupIdentifier: String
+  private let providerBundleIdentifier: String
+  private let stateStore: AppGroupStateStore
+  private let commandState = ServiceCommandState()
+  private let queue = DispatchQueue(label: "com.follow.clash.ios-service")
+  private var tunnelManager: PacketTunnelManager?
+  private var forwardingEvents = false
+  private var eventTimer: DispatchSourceTimer?
+  private var eventOffset: UInt64 = 0
+
+  init?(messenger: FlutterBinaryMessenger, info: [String: Any] = Bundle.main.infoDictionary ?? [:]) {
+    guard
+      let appGroup = info["FlClashAppGroupIdentifier"] as? String,
+      !appGroup.isEmpty,
+      let provider = info["FlClashPacketTunnelBundleIdentifier"] as? String,
+      !provider.isEmpty
+    else { return nil }
+
+    self.messenger = messenger
+    self.appGroupIdentifier = appGroup
+    self.providerBundleIdentifier = provider
+    self.stateStore = AppGroupStateStore(appGroupIdentifier: appGroup)
+    self.serviceChannel = FlutterMethodChannel(
+      name: "com.follow.clash/service",
+      binaryMessenger: messenger
+    )
+    self.coreChannel = FlutterMethodChannel(
+      name: "com.follow.clash/core",
+      binaryMessenger: messenger
+    )
+    self.tunnelManager = PacketTunnelManager(
+      providerBundleIdentifier: provider,
+      appGroupIdentifier: appGroup
+    )
+    registerHandlers()
+  }
+
+  private func registerHandlers() {
+    serviceChannel.setMethodCallHandler { [weak self] call, result in
+      guard let self else { result(FlutterMethodNotImplemented); return }
+      switch call.method {
+      case "init":
+        self.initialize(result: result)
+      case "shutdown":
+        self.shutdown(result: result)
+      case "getRunTime":
+        self.getRunTime(result: result)
+      case "syncState":
+        self.syncState(call.arguments, result: result)
+      case "start":
+        self.start(call.arguments, result: result)
+      case "stop":
+        self.stop(call.arguments, result: result)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+
+    coreChannel.setMethodCallHandler { [weak self] call, result in
+      guard let self, call.method == "invokeMethod",
+            let request = call.arguments as? String,
+            let data = request.data(using: .utf8) else {
+        result(FlutterError(code: "INVALID_CORE_REQUEST", message: PluginError.invalidCoreRequest.localizedDescription, details: nil))
+        return
+      }
+      Task {
+        do {
+          guard let response = try await self.requireTunnelManager().sendProviderMessage(data) else {
+            throw PluginError.providerUnavailable
+          }
+          DispatchQueue.main.async {
+            result(FlutterStandardTypedData(bytes: response))
+          }
+        } catch {
+          DispatchQueue.main.async {
+            result(FlutterError(code: "CORE_UNAVAILABLE", message: error.localizedDescription, details: nil))
+          }
+        }
+      }
+    }
+  }
+
+  private func initialize(result: @escaping FlutterResult) {
+    Task {
+      do {
+        try await requireTunnelManager().prepare()
+        DispatchQueue.main.async {
+          self.forwardingEvents = true
+          self.startEventPolling()
+          result("")
+        }
+      } catch {
+        DispatchQueue.main.async { result(error.localizedDescription) }
+      }
+    }
+  }
+
+  private func shutdown(result: @escaping FlutterResult) {
+    forwardingEvents = false
+    eventTimer?.cancel()
+    eventTimer = nil
+    result(true)
+  }
+
+  private func getRunTime(result: @escaping FlutterResult) {
+    Task {
+      do {
+        let manager = try await requireTunnelManager()
+        if manager.status == .invalid { try await manager.prepare() }
+        DispatchQueue.main.async { result(manager.runTimeMilliseconds) }
+      } catch {
+        DispatchQueue.main.async { result(Int64(0)) }
+      }
+    }
+  }
+
+  private func syncState(_ argument: Any?, result: @escaping FlutterResult) {
+    guard let json = argument as? String else {
+      result("Shared state must be a JSON string.")
+      return
+    }
+    do {
+      try stateStore.saveSharedState(json)
+      result("")
+    } catch {
+      result(error.localizedDescription)
+    }
+  }
+
+  private func start(_ argument: Any?, result: @escaping FlutterResult) {
+    guard let revision = integerArgument(argument) else {
+      result(FlutterError(code: "INVALID_REVISION", message: PluginError.invalidRevision.localizedDescription, details: nil))
+      return
+    }
+    guard commandState.acceptStart(revision: revision) else {
+      result(false)
+      return
+    }
+    Task {
+      do {
+        try await requireTunnelManager().start(revision: revision)
+        DispatchQueue.main.async { result(true) }
+      } catch {
+        DispatchQueue.main.async {
+          if let report = self.commandState.complete(revision: revision, failure: "service") {
+            self.serviceChannel.invokeMethod("stopped", arguments: report)
+          }
+          result(false)
+        }
+      }
+    }
+  }
+
+  private func stop(_ argument: Any?, result: @escaping FlutterResult) {
+    guard let revision = integerArgument(argument) else {
+      result(FlutterError(code: "INVALID_REVISION", message: PluginError.invalidRevision.localizedDescription, details: nil))
+      return
+    }
+    guard commandState.acceptStop(revision: revision) else {
+      result(false)
+      return
+    }
+    Task {
+      do {
+        let manager = try await requireTunnelManager()
+        manager.stop()
+        DispatchQueue.main.async {
+          if let report = self.commandState.complete(revision: revision) {
+            self.serviceChannel.invokeMethod("stopped", arguments: report)
+          }
+          result(true)
+        }
+      } catch {
+        DispatchQueue.main.async { result(false) }
+      }
+    }
+  }
+
+  private func requireTunnelManager() async throws -> PacketTunnelManager {
+    if let tunnelManager { return tunnelManager }
+    throw PluginError.missingProviderBundleIdentifier
+  }
+
+  private func integerArgument(_ value: Any?) -> Int? {
+    if let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() {
+      return number.intValue
+    }
+    return nil
+  }
+
+  private func startEventPolling() {
+    guard eventTimer == nil else { return }
+    let timer = DispatchSource.makeTimerSource(queue: queue)
+    timer.schedule(deadline: .now(), repeating: .milliseconds(300))
+    timer.setEventHandler { [weak self] in self?.drainCoreEvents() }
+    eventTimer = timer
+    timer.resume()
+  }
+
+  private func drainCoreEvents() {
+    guard forwardingEvents,
+          let container = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: appGroupIdentifier
+          ) else { return }
+    let url = container.appendingPathComponent("core_events.jsonl", isDirectory: false)
+    guard let handle = try? FileHandle(forReadingFrom: url) else { return }
+    defer { try? handle.close() }
+    do {
+      let size = try handle.seekToEnd()
+      if size < eventOffset { eventOffset = 0 }
+      try handle.seek(toOffset: eventOffset)
+      let bytes = try handle.readToEnd() ?? Data()
+      eventOffset = size
+      guard !bytes.isEmpty else { return }
+      let lines = bytes.split(separator: 0x0A)
+      for line in lines where !line.isEmpty {
+        let payload = FlutterStandardTypedData(bytes: Data(line))
+        DispatchQueue.main.async {
+          self.serviceChannel.invokeMethod("event", arguments: payload)
+        }
+      }
+    } catch {
+      // A later poll retries from the last successfully consumed offset.
+    }
+  }
+}

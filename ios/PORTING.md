@@ -100,6 +100,22 @@ Runner-side event-drain/notification bridge is still required before Dart event
 listeners receive them. The generated gomobile runtime adapter remains a
 separate required integration and is not yet implemented.
 
+## Runner MethodChannel bridge
+
+`ios/Native/IOSServicePlugin.swift` implements the target Dart
+`com.follow.clash/service` and `com.follow.clash/core` methods. It persists
+`syncState`, prepares the configured Packet Tunnel manager, forwards Core RPC
+through `NETunnelProviderSession`, returns `FlutterStandardTypedData`, and
+polls the App Group JSONL event queue to deliver typed `event` callbacks.
+`ios/Native/IOSNativePluginRegistry.swift` retains the service plugin and
+registers both the App Group path and service handlers. The generated Runner
+`AppDelegate` must call `IOSNativePluginRegistry.register(with: engine.binaryMessenger)`
+for each Flutter engine after it is created. This is native source groundwork;
+there is still no Runner Xcode target or AppDelegate in this repository.
+
+Full asynchronous tunnel status monitoring, cancellation race tests, and
+event-queue cross-process stress tests remain outstanding.
+
 ## Shared App Group filesystem
 
 On iOS, `AppPath.supportDirectory` now resolves through the
