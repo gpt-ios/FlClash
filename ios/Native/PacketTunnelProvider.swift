@@ -105,8 +105,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       ) { [weak self] settingsError in
         guard let self else { return }
         if let settingsError {
-          self.core = nil
-          completionHandler(settingsError)
+          self.failStartup(runtime: self.core, error: settingsError, completionHandler: completionHandler)
           return
         }
 
@@ -153,8 +152,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     ) { [weak self, weak runtime] message in
       guard let self, let runtime else { return }
       if let message, !message.isEmpty {
-        self.core = nil
-        completionHandler(ProviderError.coreSetupFailed(message))
+        self.failStartup(
+          runtime: runtime,
+          error: ProviderError.coreSetupFailed(message),
+          completionHandler: completionHandler
+        )
         return
       }
 
@@ -177,16 +179,32 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
           options: optionsJSON
         )
         guard started else {
-          self.core = nil
-          completionHandler(ProviderError.coreTunStartFailed)
+          self.failStartup(
+            runtime: runtime,
+            error: ProviderError.coreTunStartFailed,
+            completionHandler: completionHandler
+          )
           return
         }
         completionHandler(nil)
       } catch {
-        self.core = nil
-        completionHandler(error)
+        self.failStartup(runtime: runtime, error: error, completionHandler: completionHandler)
       }
     }
+  }
+
+  /// QuickSetup marks the Core as running before applying its config. If any
+  /// later startup step fails, StopTun is required to stop listeners as well
+  /// as release a partially-created TUN handler.
+  private func failStartup(
+    runtime: PacketTunnelCoreRuntime?,
+    error: Error,
+    completionHandler: @escaping (Error?) -> Void
+  ) {
+    runtime?.setEventListener(nil)
+    runtime?.stopTun()
+    if core === runtime { core = nil }
+    setTunnelNetworkSettings(nil) { _ in completionHandler(error) }
   }
 
   override func handleAppMessage(
