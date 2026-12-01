@@ -221,14 +221,13 @@ not yet implement migration of data from an earlier standalone iOS sandbox.
 ## iOS Go framework build
 
 `ios/scripts/bind_core.sh` builds the existing `core/mobile` package with gomobile
-for `ios/arm64`, using the repository's `build_config.yaml` tags, Core version,
-linker flags, and Go `DefaultGODEBUG`. It produces
-`build/ios/ClashCore.xcframework` for linking into both the Runner and Packet
-Tunnel extension. The script expects Xcode's `iphoneos` SDK and Go/gomobile
-build prerequisites; simulator builds are deliberately rejected until a
-simulator slice is added and verified. The script has not been run in this
-workspace and is not yet attached to an Xcode target because the project and
-extension targets have not been created.
+for device arm64 and simulator arm64/x86_64, using the repository's
+`build_config.yaml` tags, Core version, linker flags, and Go `DefaultGODEBUG`.
+It requests `build/ios/ClashCore.xcframework` for linking into the Runner and
+Packet Tunnel extension. The script expects Xcode's `iphoneos` and
+`iphonesimulator` SDKs and Go/gomobile build prerequisites. This multi-slice
+invocation has not been run in this workspace and is not yet attached to an
+Xcode target because the project and extension targets have not been created.
 
 
 
@@ -273,3 +272,6 @@ The Go build tag, Dart mobile-service routing, and initial Rust iOS target/depen
 committed. No iOS Xcode project or Packet Tunnel target exists on this branch yet. There is no
 macOS/Xcode build or device VPN validation available, so these changes must not be treated as
 a working iOS app until the native targets, signing, framework generation, and tunnel tests pass.
+
+
+`PacketTunnelManager.prepare()` now coalesces concurrent first-run preference loads into a single shared asynchronous task. The manager reference and preparation task are protected by a lock, so concurrent `init`, `start`, and runtime queries reuse the same prepared `NETunnelProviderManager` rather than racing to publish different connection instances. This is source-level synchronization only; concurrent launch and rapid start/stop sequences still require iOS runtime tests.
