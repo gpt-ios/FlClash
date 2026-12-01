@@ -116,6 +116,36 @@ before binding. It remains unexecuted: this environment has no macOS/Xcode iOS
 SDK, so generated framework symbols and the final XCFramework still need to be
 verified on macOS.
 
+
+## Runner and Packet Tunnel target templates
+
+Initial iOS target source templates now live under `ios/Runner` and
+`ios/PacketTunnel`:
+
+- Runner `AppDelegate.swift` registers the generated Flutter plugins and the
+  FlClash native channels with the root Flutter view controller's messenger.
+- Runner `Info.plist` declares the two FlClash build-setting substitutions.
+- Runner and Packet Tunnel entitlements request the same App Group; the
+  extension additionally requests the `packet-tunnel-provider` NetworkExtension
+  entitlement.
+- Packet Tunnel `Info.plist` declares the NetworkExtension packet-tunnel
+  extension point and provider principal class.
+
+The placeholders `FLCLASH_APP_GROUP_IDENTIFIER` and
+`FLCLASH_PACKET_TUNNEL_BUNDLE_IDENTIFIER` must be supplied by the signed Xcode
+build configuration. The App Group value must be a real App Group enabled for
+both App IDs in the Apple Developer account; the extension bundle identifier
+must be a distinct extension ID under the chosen app's bundle-ID namespace.
+No Team ID, bundle ID, or App Group has been invented here.
+
+**These are target input files, not a completed Xcode project.** The repository
+still has no `Runner.xcodeproj/project.pbxproj`, workspace, Flutter CocoaPods
+integration, or Packet Tunnel extension target membership. A macOS Flutter/Xcode
+host must generate/configure those targets, include the shared `ios/Native`
+sources in the correct targets, link `ClashCore.xcframework` to the extension,
+and register the Packet Tunnel adapter before the project can build. The
+Runner entry point and plist templates have not been compiled with an Apple SDK.
+
 ## Runner MethodChannel bridge
 
 `ios/Native/IOSServicePlugin.swift` implements the target Dart
