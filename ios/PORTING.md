@@ -181,7 +181,9 @@ there is still no Runner Xcode target or AppDelegate in this repository.
 
 The Core event queue now appends records under an advisory file lock and the
 Runner advances its read offset only through complete newline-terminated JSONL
-records, so a concurrent partial append is retried on the next poll. Queue
+records. The extension retries interrupted writes and truncates back to the
+pre-append file size if a write cannot finish, preventing a damaged partial
+record from permanently corrupting subsequent lines. Queue
 rotation/retention and cross-process stress tests remain outstanding.
 
 The service revision state is now internally protected by an NSLock, and
