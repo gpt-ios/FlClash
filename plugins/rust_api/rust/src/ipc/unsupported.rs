@@ -1,7 +1,8 @@
 use super::EventSink;
 use std::io;
 
-// Android loads the Core in-process; this keeps one set of bindings for every platform.
+// Mobile apps use their native platform bridge; keep the shared bindings
+// available without linking desktop local-socket dependencies.
 pub struct Server;
 
 fn unsupported() -> io::Error {

@@ -70,6 +70,7 @@ String rustTargetTriple(CodeConfig code, {String? sdkName}) {
     OS.android when arch == 'armv7' => 'armv7-linux-androideabi',
     OS.android => '$arch-linux-android',
     OS.macOS => '$arch-apple-darwin',
+    OS.iOS => iosRustTargetTriple(architecture: arch, simulator: sdkName?.contains('simulator') == true),
     OS.iOS => iosRustTargetTriple(
       architecture: arch,
       simulator: sdkName?.contains('simulator') == true,
@@ -88,3 +89,5 @@ String iosRustTargetTriple({required String architecture, bool simulator = false
       'x86_64' => 'x86_64-apple-ios',
       final other => throw BuildException('No iOS Rust target for $other'),
     };
+
+String iosRustTargetTriple({required String architecture, bool simulator = false}) => switch (architecture) { 'aarch64' when simulator => 'aarch64-apple-ios-sim', 'aarch64' => 'aarch64-apple-ios', 'x86_64' => 'x86_64-apple-ios', final other => throw BuildException('No iOS Rust target for $other'), };

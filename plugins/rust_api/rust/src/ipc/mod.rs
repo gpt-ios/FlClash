@@ -11,7 +11,7 @@ mod unsupported;
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use server::Server;
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 pub use unsupported::Server;
 
 #[cfg_attr(target_os = "android", allow(dead_code))]
