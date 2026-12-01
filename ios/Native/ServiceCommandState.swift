@@ -28,11 +28,12 @@ final class ServiceCommandState {
     return true
   }
 
-  /// Produces the exact map expected by Dart's stopped method handler.
-  /// Returns nil while a start is still desired or after this revision has
-  /// already been reported.
-  func makeStoppedReport(failure: String? = nil) -> [String: Any]? {
-    guard !startRequested, !stoppedReportSent else { return nil }
+  /// Completes the current tunnel attempt and produces the exact map expected
+  /// by Dart's stopped method handler. Stale completions are ignored.
+  func complete(revision completedRevision: Int, failure: String? = nil)
+    -> [String: Any]? {
+    guard completedRevision == revision, !stoppedReportSent else { return nil }
+    startRequested = false
     stoppedReportSent = true
     return [
       "revision": revision,
