@@ -70,9 +70,22 @@ by itself.
 See [CHANNEL_CONTRACT.md](CHANNEL_CONTRACT.md) for the exact Flutter channel
 method names, argument types, response codecs, and callback payloads.
 
+## iOS Go framework build
+
+`ios/scripts/bind_core.sh` builds the existing `core/mobile` package with gomobile
+for `ios/arm64`, using the repository's `build_config.yaml` tags, Core version,
+linker flags, and Go `DefaultGODEBUG`. It produces
+`build/ios/ClashCore.xcframework` for linking into both the Runner and Packet
+Tunnel extension. The script expects Xcode's `iphoneos` SDK and Go/gomobile
+build prerequisites; simulator builds are deliberately rejected until a
+simulator slice is added and verified. The script has not been run in this
+workspace and is not yet attached to an Xcode target because the project and
+extension targets have not been created.
+
 ## Implementation sequence
 
-1. [x] Enable the shared Go binding for the `ios` build tag.
+1. [x] Enable the shared Go binding for the `ios` build tag and make the shared
+   Core/TUN implementation compile-path available to Darwin.
 2. [x] Route the shared Flutter Core controller and service abstraction through the mobile
    method-channel implementation on iOS; keep Android-only manager/tile wrappers Android-only.
 3. [x] Prepare Rust iOS target triples and exclude desktop-only IPC/hotkey dependencies.
