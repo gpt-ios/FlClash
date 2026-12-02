@@ -499,3 +499,18 @@ still current and no terminal report has completed. This prevents a failed
 preparation from leaving a still-running tunnel represented as intentionally
 stopped, while preserving newer start/stop commands. The actual connection
 status remains authoritative and requires simulator/device testing.
+
+## VPN preference cache invalidation
+
+The Runner now observes `NEVPNConfigurationChange`. When NetworkExtension reports
+that VPN preferences changed, it detaches the status observer from the old
+`NEVPNConnection`, invalidates the cached `NETunnelProviderManager`, and reloads
+the matching provider configuration before observing the replacement connection.
+An in-flight preference load invalidated by that notification cannot publish its
+stale manager; `prepare()` retries against the latest preferences. Preference
+writes are skipped when the provider bundle ID, server address, App Group, and
+enabled/description metadata already match, avoiding needless save/notification
+cycles. A fresh manager is therefore discovered after external removal/reset,
+while a Runner process restart naturally begins with a new preference load.
+Notification delivery, preference races, and connection rebinding still need
+validation on iOS; this source-level recovery is not a substitute for device tests.
