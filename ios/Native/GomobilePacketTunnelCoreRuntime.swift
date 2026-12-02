@@ -86,6 +86,7 @@ final class GomobilePacketTunnelCoreRuntime: PacketTunnelCoreRuntime {
   private let handlerLock = NSLock()
   private var resultHandlers: [UUID: IOSCoreResultHandler] = [:]
   private var eventHandler: IOSCoreEventHandler?
+  private var tunHandler: IOSCoreTunHandler?
 
   private func makeResultHandler(
     completion: @escaping (Data) -> Void
@@ -130,21 +131,34 @@ final class GomobilePacketTunnelCoreRuntime: PacketTunnelCoreRuntime {
   ) -> Bool {
     // The generated callback protocol is implemented directly so gobind sees
     // the exact selectors and return conventions it generated.
-    MobileStartTun(
+    let handler = IOSCoreTunHandler(callbacks: callbacks)
+    handlerLock.lock()
+    tunHandler = handler
+    handlerLock.unlock()
+
+    let started = MobileStartTun(
       fileDescriptor,
-      IOSCoreTunHandler(callbacks: callbacks),
+      handler,
       stack,
       address,
       dns,
       options
     )
+    if !started {
+      handlerLock.lock()
+      tunHandler = nil
+      handlerLock.unlock()
+    }
+    return started
   }
 
   func invokeMethod(
     request: String,
     completion: @escaping (Data?) -> Void
   ) {
-    let (_, handler) = makeResultHandler { data in completion(data) }
+    // Keep this runtime alive with its retained handler until Go replies,
+    // even if stopTunnel releases the provider's primary Core reference.
+    let (_, handler) = makeResultHandler { [self] data in completion(data) }
     MobileInvokeMethod(request, handler)
   }
 
@@ -164,6 +178,9 @@ final class GomobilePacketTunnelCoreRuntime: PacketTunnelCoreRuntime {
   func stopTun() {
     setEventListener(nil)
     MobileStopTun()
+    handlerLock.lock()
+    tunHandler = nil
+    handlerLock.unlock()
   }
 }
 
