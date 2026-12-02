@@ -284,3 +284,11 @@ a working iOS app until the native targets, signing, framework generation, and t
 `PacketTunnelManager.prepare()` now coalesces concurrent first-run preference loads into a single shared asynchronous task. The manager reference and preparation task are protected by a lock, so concurrent `init`, `start`, and runtime queries reuse the same prepared `NETunnelProviderManager` rather than racing to publish different connection instances. This is source-level synchronization only; concurrent launch and rapid start/stop sequences still require iOS runtime tests.
 
 `PacketTunnelProvider` now assigns a monotonically increasing startup generation to each `startTunnel` attempt and owns its pending start completion under a lock. A stop invalidates the generation, takes and cancels any still-pending start completion exactly once, detaches/stops the Core runtime, and clears NetworkExtension settings. The settings callback and asynchronous `QuickSetup` callback discard stale generations; the final synchronous `StartTun` attach is serialized against stop invalidation so a late callback cannot attach a new TUN after stop has taken effect. This narrows the provider-side lifecycle race, but NetworkExtension callback ordering, repeated start/stop behavior, and Core shutdown safety still require iOS device testing.
+
+The Runner event-drain state is now confined to its serial service queue. Each
+init/shutdown transition advances a generation token; an outstanding Dart
+method-channel reply from an earlier generation is ignored and cannot advance
+the persisted cursor or continue draining an obsolete batch after shutdown.
+This prevents a delayed acknowledgement from a previous Service lifetime from
+being applied to a later one. The ordering is source-reviewed only and still
+needs lifecycle stress tests on iOS.
