@@ -86,15 +86,16 @@ final class PacketTunnelManager {
   private func storePreparedManager(
     _ prepared: NETunnelProviderManager,
     generation: UInt64
-  ) {
+  ) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
     // An older failed preparation must not publish or clear a newer attempt.
-    guard generation == preparationGeneration else { return }
+    guard generation == preparationGeneration else { return false }
     if storedManager == nil {
       storedManager = prepared
     }
     preparationTask = nil
+    return true
   }
 
   /// Drops cached NetworkExtension objects after the system reports that
@@ -108,11 +109,12 @@ final class PacketTunnelManager {
     preparationTask = nil
   }
 
-  private func clearPreparationTask(generation: UInt64) {
+  private func clearPreparationTask(generation: UInt64) -> Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
-    guard generation == preparationGeneration else { return }
+    guard generation == preparationGeneration else { return false }
     preparationTask = nil
+    return true
   }
 
   init(
@@ -130,15 +132,21 @@ final class PacketTunnelManager {
       throw TunnelError.invalidConfiguration
     }
     // All concurrent callers await the same preference-load/save task.
-    // This avoids racing manager instances during first launch or rapid init/start.
-    if manager != nil { return }
-    let preparation = sharedPreparationTask()
-    do {
-      let prepared = try await preparation.task.value
-      storePreparedManager(prepared, generation: preparation.generation)
-    } catch {
-      clearPreparationTask(generation: preparation.generation)
-      throw error
+    // If a configuration-change notification invalidates that task while it
+    // is suspended, discard its result and retry against fresh preferences.
+    while true {
+      if manager != nil { return }
+      let preparation = sharedPreparationTask()
+      do {
+        let prepared = try await preparation.task.value
+        if storePreparedManager(prepared, generation: preparation.generation) {
+          return
+        }
+      } catch {
+        if clearPreparationTask(generation: preparation.generation) {
+          throw error
+        }
+      }
     }
   }
 
