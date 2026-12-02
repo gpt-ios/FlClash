@@ -55,6 +55,7 @@ final class IOSServicePlugin {
   // event forwarding after a later shutdown or a newer init request.
   private var serviceLifecycleGeneration: UInt64 = 0
   private var vpnStatusObserver: NSObjectProtocol?
+  private var vpnConfigurationObserver: NSObjectProtocol?
   private var lastVPNStatus: NEVPNStatus = .invalid
 
   init?(messenger: FlutterBinaryMessenger, info: [String: Any] = Bundle.main.infoDictionary ?? [:]) {
@@ -81,6 +82,7 @@ final class IOSServicePlugin {
       providerBundleIdentifier: provider,
       appGroupIdentifier: appGroup
     )
+    observeVPNConfigurationChanges()
     registerHandlers()
   }
 
@@ -295,6 +297,48 @@ final class IOSServicePlugin {
   /// Mirrors Android ServiceState's asynchronous stopped notification. A
   /// spontaneous disconnect must reach Dart, but a user-requested stop must
   /// not be reported as a failed start.
+  /// NetworkExtension preferences can be changed or removed outside this
+  /// process. Drop the cached manager and rebind the status observer to the
+  /// freshly loaded connection when the Service is active.
+  private func observeVPNConfigurationChanges() {
+    vpnConfigurationObserver = NotificationCenter.default.addObserver(
+      forName: .NEVPNConfigurationChange,
+      object: nil,
+      queue: .main
+    ) { [weak self] _ in
+      self?.handleVPNConfigurationChange()
+    }
+  }
+
+  private func handleVPNConfigurationChange() {
+    let shouldReobserve = vpnStatusObserver != nil
+    if let vpnStatusObserver {
+      NotificationCenter.default.removeObserver(vpnStatusObserver)
+      self.vpnStatusObserver = nil
+    }
+    lastVPNStatus = .invalid
+    guard let manager = tunnelManager else { return }
+    manager.invalidatePreferencesCache()
+    guard shouldReobserve else { return }
+
+    let generation = queue.sync { serviceLifecycleGeneration }
+    Task {
+      do {
+        try await manager.prepare()
+        DispatchQueue.main.async {
+          let stillActive = self.queue.sync {
+            self.serviceLifecycleGeneration == generation && self.forwardingEvents
+          }
+          guard stillActive else { return }
+          self.observeVPNStatus()
+        }
+      } catch {
+        // Leave the observer detached; the next Service.init retries the
+        // preference load and installs an observer on the current connection.
+      }
+    }
+  }
+
   private func observeVPNStatus() {
     guard vpnStatusObserver == nil,
           let connection = tunnelManager?.vpnConnection else { return }
