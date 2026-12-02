@@ -201,7 +201,7 @@ the cursor is not advanced before the handler acknowledges it. Once the reader
 has acknowledged every byte currently in the queue, it takes the exclusive file
 lock and truncates the fully-consumed JSONL file; a crash between truncation and
 cursor reset is recovered by detecting that the cursor exceeds the file size.
-Handler errors leave the cursor unchanged so a later poll retries. This protocol
+Handler errors and `FlutterMethodNotImplemented` replies leave the cursor unchanged so a later poll retries. The Runner treats only a non-error, implemented MethodChannel reply as an acknowledgement; this prevents a missing Dart handler from silently consuming a queued event. This protocol
 still needs cross-process crash/stress tests and confirmation that the Dart
 event handler's method-channel reply is a suitable acknowledgement boundary.
 
