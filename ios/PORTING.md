@@ -192,11 +192,18 @@ asynchronous preference loading. Stale work is discarded before it can issue
 an obsolete NetworkExtension start/stop request. This narrows the cancellation
 race window, but real status-sequence and rapid-toggle tests still require iOS.
 
-The Runner event reader now takes a shared advisory file lock while reading,
-matching the extension's exclusive append lock. This avoids reading while a
-writer is in the middle of a record. Queue acknowledgement, crash-safe cursor
-persistence, compaction/retention, and cross-process stress tests remain
-outstanding.
+The Runner event reader takes a shared advisory file lock while reading,
+matching the extension's exclusive append lock. It now persists a byte-offset
+cursor in the App Group only after the Dart `event` method-channel handler
+replies. This provides at-least-once delivery: a crash after Dart receives an
+event but before the cursor is atomically persisted can replay that event, but
+the cursor is not advanced before the handler acknowledges it. Once the reader
+has acknowledged every byte currently in the queue, it takes the exclusive file
+lock and truncates the fully-consumed JSONL file; a crash between truncation and
+cursor reset is recovered by detecting that the cursor exceeds the file size.
+Handler errors leave the cursor unchanged so a later poll retries. This protocol
+still needs cross-process crash/stress tests and confirmation that the Dart
+event handler's method-channel reply is a suitable acknowledgement boundary.
 
 ## Shared App Group filesystem
 
