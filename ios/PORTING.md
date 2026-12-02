@@ -137,10 +137,10 @@ iOS SDK here. The multi-platform gomobile invocation, generated framework
 slices, and final XCFramework still need to be verified on macOS.
 
 
-## Runner and Packet Tunnel target templates
+## Runner and Packet Tunnel target inputs
 
-Initial iOS target source templates now live under `ios/Runner` and
-`ios/PacketTunnel`:
+The iOS target source inputs live under `ios/Runner` and
+`ios/PacketTunnel` and are referenced by the committed Xcode project:
 
 - Runner `AppDelegate.swift` implements `FlutterImplicitEngineDelegate` and
   registers generated plugins plus FlClash native channels with the implicit
@@ -160,7 +160,9 @@ The placeholders `FLCLASH_APP_GROUP_IDENTIFIER` and
 build configuration. The App Group value must be a real App Group enabled for
 both App IDs in the Apple Developer account; the extension bundle identifier
 must be a distinct extension ID under the chosen app's bundle-ID namespace.
-No Team ID, bundle ID, or App Group has been invented here.
+No Team ID or App Group identifier is assumed. The default bundle identifiers
+match the reference iOS project and must be changed if they are unavailable to
+the signing team.
 
 These are target input files and are now referenced by the committed
 `Runner.xcodeproj`, workspace, and shared scheme. The project uses Flutter's
