@@ -378,7 +378,10 @@ final class IOSServicePlugin {
           // The cursor advances only after Dart's method-channel handler replies.
           // A crash between delivery and cursor persistence can cause a duplicate,
           // giving the queue at-least-once rather than silent at-most-once delivery.
-          if response is FlutterError { return }
+          if response is FlutterError {
+            self.eventDrainInProgress = false
+            return
+          }
           do {
             try self.writeEventCursor(nextOffset, to: cursorURL)
             self.deliverCoreEvents(records, index: index + 1, cursorURL: cursorURL)
