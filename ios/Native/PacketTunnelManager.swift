@@ -26,6 +26,7 @@ final class PacketTunnelManager {
   private let stateLock = NSLock()
   private var storedManager: NETunnelProviderManager?
   private var preparationTask: Task<NETunnelProviderManager, Error>?
+  private var preparationGeneration: UInt64 = 0
 
   private var manager: NETunnelProviderManager? {
     stateLock.lock()
@@ -33,16 +34,19 @@ final class PacketTunnelManager {
     return storedManager
   }
 
-  private func sharedPreparationTask() -> Task<NETunnelProviderManager, Error> {
+  private func sharedPreparationTask()
+    -> (task: Task<NETunnelProviderManager, Error>, generation: UInt64) {
     stateLock.lock()
     defer { stateLock.unlock() }
     if let storedManager {
-      return Task<NETunnelProviderManager, Error> { storedManager }
+      return (Task<NETunnelProviderManager, Error> { storedManager }, preparationGeneration)
     }
     if let preparationTask {
-      return preparationTask
+      return (preparationTask, preparationGeneration)
     }
 
+    preparationGeneration &+= 1
+    let generation = preparationGeneration
     let providerBundleIdentifier = self.providerBundleIdentifier
     let appGroupIdentifier = self.appGroupIdentifier
     let localizedDescription = self.localizedDescription
@@ -67,21 +71,27 @@ final class PacketTunnelManager {
       return selected
     }
     preparationTask = task
-    return task
+    return (task, generation)
   }
 
-  private func storePreparedManager(_ prepared: NETunnelProviderManager) {
+  private func storePreparedManager(
+    _ prepared: NETunnelProviderManager,
+    generation: UInt64
+  ) {
     stateLock.lock()
     defer { stateLock.unlock() }
+    // An older failed preparation must not publish or clear a newer attempt.
+    guard generation == preparationGeneration else { return }
     if storedManager == nil {
       storedManager = prepared
     }
     preparationTask = nil
   }
 
-  private func clearPreparationTask() {
+  private func clearPreparationTask(generation: UInt64) {
     stateLock.lock()
     defer { stateLock.unlock() }
+    guard generation == preparationGeneration else { return }
     preparationTask = nil
   }
 
@@ -102,12 +112,12 @@ final class PacketTunnelManager {
     // All concurrent callers await the same preference-load/save task.
     // This avoids racing manager instances during first launch or rapid init/start.
     if manager != nil { return }
-    let task = sharedPreparationTask()
+    let preparation = sharedPreparationTask()
     do {
-      let prepared = try await task.value
-      storePreparedManager(prepared)
+      let prepared = try await preparation.task.value
+      storePreparedManager(prepared, generation: preparation.generation)
     } catch {
-      clearPreparationTask()
+      clearPreparationTask(generation: preparation.generation)
       throw error
     }
   }
