@@ -1,3 +1,4 @@
 #include "Generated.xcconfig"
 
 // Set FLCLASH_APP_GROUP_IDENTIFIER in the Xcode build configuration or CI environment.
+#include? "Local.xcconfig"
