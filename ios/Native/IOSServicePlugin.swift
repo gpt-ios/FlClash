@@ -564,27 +564,40 @@ final class IOSServicePlugin {
     }
     defer { _ = flock(descriptor, LOCK_UN) }
 
+    var originalInfo = stat()
+    guard fstat(descriptor, &originalInfo) == 0 else {
+      throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
+    let originalLength = originalInfo.st_size
+
     // Base64 keeps arbitrary original bytes lossless while retaining a
-    // newline-delimited archive format.
+    // newline-delimited archive format. Roll back a partial append so a retry
+    // cannot concatenate a second record onto a truncated first record.
     let line = Data(data.base64EncodedString().utf8) + Data([0x0A])
-    try line.withUnsafeBytes { rawBuffer in
-      guard let baseAddress = rawBuffer.baseAddress else {
-        throw NSError(domain: NSPOSIXErrorDomain, code: Int(EIO))
-      }
-      var written = 0
-      while written < rawBuffer.count {
-        let count = Darwin.write(descriptor, baseAddress.advanced(by: written), rawBuffer.count - written)
-        if count > 0 {
-          written += count
-        } else if count < 0 && errno == EINTR {
-          continue
-        } else {
-          throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    do {
+      try line.withUnsafeBytes { rawBuffer in
+        guard let baseAddress = rawBuffer.baseAddress else {
+          throw NSError(domain: NSPOSIXErrorDomain, code: Int(EIO))
+        }
+        var written = 0
+        while written < rawBuffer.count {
+          let count = Darwin.write(descriptor, baseAddress.advanced(by: written), rawBuffer.count - written)
+          if count > 0 {
+            written += count
+          } else if count < 0 && errno == EINTR {
+            continue
+          } else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+          }
         }
       }
-    }
-    guard fsync(descriptor) == 0 else {
-      throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+      guard fsync(descriptor) == 0 else {
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+      }
+    } catch {
+      _ = ftruncate(descriptor, originalLength)
+      _ = fsync(descriptor)
+      throw error
     }
     // The archive may have been created by this append. Sync the containing
     // directory before allowing the source cursor to advance.
