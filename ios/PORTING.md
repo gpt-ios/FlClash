@@ -366,3 +366,5 @@ The Rust `networkChanges()` stream now has an iOS implementation backed by `NWPa
 Failures before Core runtime creation now use the same startup rollback path as later failures. This clears any network settings left by a superseded or previous attempt before returning the error, rather than leaving device routes pointed at a tunnel with no active Core.
 
 The failed-start rollback rechecks its generation while holding the startup lock immediately before requesting removal of NetworkExtension settings. A stale failure therefore cannot issue a late `setTunnelNetworkSettings(nil)` after a newer startup generation has begun. The completion is handed back asynchronously so it cannot re-enter the startup lock if NetworkExtension invokes its callback immediately.
+
+Applying the new generation's NetworkExtension settings is also issued under the startup lock. This orders a valid new settings request after any earlier rollback request and prevents a stale generation from issuing settings after a newer start has already taken ownership. Settings callbacks are dispatched out of the lock before rechecking the generation.
