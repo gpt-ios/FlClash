@@ -488,3 +488,14 @@ command-state transition prevents duplicate reports. The observer still
 tracks `.disconnecting` as an active transition for the normal notification
 path. Background suspension, notification ordering, and resume recovery need
 NetworkExtension simulator/device validation.
+
+## Stop preparation failure state recovery
+
+A stop command clears the desired-running state immediately so an intentional
+disconnect is not reported as an unexpected failure. If loading/preparing the
+NetworkExtension preferences then fails before `stopVPNTunnel()` can be issued,
+the Runner now restores the desired-running bit only when that stop revision is
+still current and no terminal report has completed. This prevents a failed
+preparation from leaving a still-running tunnel represented as intentionally
+stopped, while preserving newer start/stop commands. The actual connection
+status remains authoritative and requires simulator/device testing.
