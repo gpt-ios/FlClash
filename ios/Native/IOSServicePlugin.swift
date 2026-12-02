@@ -152,7 +152,7 @@ final class IOSServicePlugin {
             result("Service initialization was cancelled.")
             return
           }
-          self.observeVPNStatus()
+          self.observeVPNStatus(adoptExistingConnection: true)
           result("")
         }
       } catch {
@@ -343,7 +343,7 @@ final class IOSServicePlugin {
     }
   }
 
-  private func observeVPNStatus() {
+  private func observeVPNStatus(adoptExistingConnection: Bool = false) {
     guard vpnStatusObserver == nil,
           let connection = tunnelManager?.vpnConnection else { return }
     vpnStatusObserverGeneration &+= 1
@@ -374,7 +374,17 @@ final class IOSServicePlugin {
     // state. Subscribe first, then reconcile the current status so a terminal
     // transition that happened while no observer was installed is not lost.
     lastVPNStatus = connection.status
-    if lastVPNStatus == .disconnected || lastVPNStatus == .invalid {
+    if adoptExistingConnection && (
+      lastVPNStatus == .connected ||
+      lastVPNStatus == .connecting ||
+      lastVPNStatus == .reasserting
+    ) {
+      // NetworkExtension can keep the Packet Tunnel alive after iOS kills
+      // the containing Runner. Re-adopt that session so future disconnects
+      // are delivered to the newly-created Dart Service instance.
+      let revision = commandState.adoptCurrentConnection()
+      serviceChannel.invokeMethod("restored", arguments: revision)
+    } else if lastVPNStatus == .disconnected || lastVPNStatus == .invalid {
       reportUnexpectedDisconnect()
     }
   }
