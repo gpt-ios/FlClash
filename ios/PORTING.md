@@ -525,3 +525,17 @@ identity still match. This prevents a late callback from an old connection from
 being interpreted as a disconnect of a newly loaded/reconnected tunnel. The
 observer generation is advanced before detaching old observers; actual
 NetworkExtension callback ordering still requires simulator/device testing.
+
+## Adopt a Packet Tunnel that survives Runner termination
+
+During a fresh Service initialization, after the VPN status observer is installed,
+the Runner checks the current NetworkExtension status. If the Packet Tunnel is
+already `.connected`, `.connecting`, or `.reasserting`, native command state
+adopts the live session without issuing another `startVPNTunnel()` call and sends
+a `restored` notification carrying the current command revision to Dart. Dart
+restores its `_startRequested` flag and advances its revision if needed, allowing
+subsequent unexpected-stop reports from the surviving tunnel to pass the normal
+stale-command filter. This adoption is limited to fresh Service initialization;
+configuration-change observer rebinding does not overwrite a current user stop
+intent. Actual Runner process termination/relaunch and NetworkExtension status
+ordering must be verified on device.
