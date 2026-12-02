@@ -47,25 +47,25 @@ It receives the App Group identifier from the host target rather than
 hard-coding a team-specific entitlement value, validates that the payload is
 a JSON object, and writes atomically to `shared_state.json`.
 
-This is only the shared-state storage primitive. It is not yet registered in
-an Xcode target, and it does not implement VPN preferences, tunnel lifecycle,
-Core routing, or event delivery. The Runner and Packet Tunnel targets must use
-the same App Group entitlement and identifier.
+The store itself only validates and persists the shared-state JSON. It is now
+included in both the Runner and Packet Tunnel source phases; the separate
+Runner plugin and Packet Tunnel provider implement the VPN lifecycle, Core
+routing, and event bridge. Both targets must be signed with the same App Group.
 
 `ios/Native/ServiceCommandState.swift` captures the monotonically increasing
 start/stop revision contract used by Dart. It rejects stale commands and emits
 a single `stopped` report in the `{revision, failure}` map shape expected by
-`Service`. It is a coordinator primitive only; it is not yet wired to a Flutter
-MethodChannel or `NEPacketTunnelProvider`.
+`Service`. It is used by the Runner-side `IOSServicePlugin` to reject stale
+start/stop commands and report lifecycle completion.
 
 `ios/Native/PacketTunnelManager.swift` adds the app-process NetworkExtension
 preference and lifecycle adapter: it creates/loads the matching
 `NETunnelProviderManager`, configures the provider bundle ID and App Group,
 starts with a command revision option, stops the VPN connection, and exposes
 connected runtime in epoch milliseconds. The identifiers are injected from
-build configuration; no Team ID or bundle ID is guessed. This manager still
-requires a real Packet Tunnel extension target and does not start the Go Core
-by itself.
+build configuration. It is included in the Runner target and sends Core RPC
+through the installed Packet Tunnel provider; the Go Core itself remains in
+the extension process.
 
 See [CHANNEL_CONTRACT.md](CHANNEL_CONTRACT.md) for the exact Flutter channel
 method names, argument types, response codecs, and callback payloads.
@@ -99,11 +99,10 @@ UTF-8 JSON request to the same Core runtime that owns the TUN. The app-side
 `PacketTunnelManager.sendProviderMessage` sends the payload through
 `NETunnelProviderSession`, returning the Core response bytes unchanged so the
 Dart `Uint8List` and response-envelope/spill-file contract can be preserved.
-Core event callbacks are currently appended to an App Group JSONL queue; a
-Runner-side event-drain/notification bridge is still required before Dart event
-listeners receive them. The generated gomobile runtime adapter is now
-implemented; generated-module compilation and extension-target linkage remain
-unverified.
+Core event callbacks are appended to an App Group JSONL queue and drained by
+the Runner plugin to Dart's existing `event` method handler. The generated
+gomobile runtime adapter is implemented and included in the extension target;
+generated-module compilation and runtime behavior remain unverified.
 
 ## Go Core binding preparation
 
@@ -163,13 +162,12 @@ both App IDs in the Apple Developer account; the extension bundle identifier
 must be a distinct extension ID under the chosen app's bundle-ID namespace.
 No Team ID, bundle ID, or App Group has been invented here.
 
-**These are target input files, not a completed Xcode project.** The repository
-still has no `Runner.xcodeproj/project.pbxproj`, workspace, Flutter CocoaPods
-integration, or Packet Tunnel extension target membership. A macOS Flutter/Xcode
-host must generate/configure those targets, include the shared `ios/Native`
-sources in the correct targets, link `ClashCore.xcframework` to the extension,
-and register the Packet Tunnel adapter before the project can build. The
-Runner entry point and plist templates have not been compiled with an Apple SDK.
+These are target input files and are now referenced by the committed
+`Runner.xcodeproj`, workspace, and shared scheme. The project uses Flutter's
+generated local Swift Package integration rather than CocoaPods. Runner and
+PacketTunnel source membership, framework links, extension embedding, and the
+Go binding build phase are defined, but none has yet been compiled with an
+Apple SDK or validated by Xcode.
 
 ## Runner MethodChannel bridge
 
@@ -180,9 +178,10 @@ through `NETunnelProviderSession`, returns `FlutterStandardTypedData`, and
 polls the App Group JSONL event queue to deliver typed `event` callbacks.
 `ios/Native/IOSNativePluginRegistry.swift` retains the service plugin and
 registers both the App Group path and service handlers. The generated Runner
-`AppDelegate` must call `IOSNativePluginRegistry.register(with: engine.binaryMessenger)`
-for each Flutter engine after it is created. This is native source groundwork;
-there is still no Runner Xcode target or AppDelegate in this repository.
+`AppDelegate` calls `IOSNativePluginRegistry.register(with: engine.binaryMessenger)`
+for the implicit Flutter engine after it is created. The AppDelegate and native
+registry are included in the Runner target; the generated Flutter registrant
+still depends on `flutter pub get`.
 
 The Core event queue now appends records under an advisory file lock and the
 Runner advances its read offset only through complete newline-terminated JSONL
@@ -224,8 +223,8 @@ continue using `path_provider` unchanged.
 messenger during engine setup, and its Info.plist must define
 `FlClashAppGroupIdentifier` to the same App Group enabled in both targets'
 entitlements. The extension reads the same container directly using
-`FileManager.containerURL`; it does not need the Flutter channel. The handler
-is source groundwork only until an iOS Runner target is created and registered.
+`FileManager.containerURL`; it does not need the Flutter channel. The handler is included in the Runner target and registered by the implicit
+engine AppDelegate; the signed App Group identifier must be supplied locally.
 
 This switches the iOS data root for a consistent shared filesystem; it does
 not yet implement migration of data from an earlier standalone iOS sandbox.
@@ -235,11 +234,11 @@ not yet implement migration of data from an earlier standalone iOS sandbox.
 `ios/scripts/bind_core.sh` builds the existing `core/mobile` package with gomobile
 for device arm64 and simulator arm64/x86_64, using the repository's
 `build_config.yaml` tags, Core version, linker flags, and Go `DefaultGODEBUG`.
-It requests `build/ios/ClashCore.xcframework` for linking into the Runner and
-Packet Tunnel extension. The script expects Xcode's `iphoneos` and
-`iphonesimulator` SDKs and Go/gomobile build prerequisites. This multi-slice
-invocation has not been run in this workspace and is not yet attached to an
-Xcode target because the project and extension targets have not been created.
+It requests `build/ios/ClashCore.xcframework` for linking into the Packet Tunnel
+extension. The committed extension target invokes this script before compiling.
+The script expects Xcode's `iphoneos` and `iphonesimulator` SDKs and Go/gomobile
+build prerequisites; the multi-slice invocation has not been run in this
+workspace.
 
 
 
@@ -270,10 +269,10 @@ The provider now rolls back a failed startup after the Core runtime has been cre
 2. [x] Route the shared Flutter Core controller and service abstraction through the mobile
    method-channel implementation on iOS; keep Android-only manager/tile wrappers Android-only.
 3. [x] Prepare Rust iOS target triples and exclude desktop-only IPC/hotkey dependencies.
-4. [ ] Add the Flutter iOS Runner and Packet Tunnel extension targets, entitlements, and App Group (the shared-state storage primitive is started).
-5. [ ] Bridge the existing `com.follow.clash/service` and `com.follow.clash/core` method-channel
-   contracts to the tunnel coordinator and shared Go core.
-6. [ ] Map iOS VPN lifecycle, network settings, DNS, IPv4/IPv6 routes, and shared-state persistence.
+4. [x] Add Runner and Packet Tunnel target definitions, entitlements, shared App Group configuration hook, Flutter project wiring, and extension embedding (signing/build validation remains).
+5. [x] Bridge the existing `com.follow.clash/service` and `com.follow.clash/core` method-channel
+   contracts to the tunnel coordinator and shared Go core (source-integrated; runtime validation remains).
+6. [x] Map iOS VPN lifecycle, network settings, DNS, IPv4/IPv6 routes, and shared-state persistence (source-integrated; device validation remains).
 7. [ ] Verify parity for every platform-neutral Android workflow and document unavoidable Apple
    platform restrictions.
 8. [ ] Build and test on a macOS/Xcode host with a valid Network Extension provisioning profile.
