@@ -128,7 +128,7 @@ final class IOSServicePlugin {
         try await requireTunnelManager().prepare()
         DispatchQueue.main.async {
           self.observeVPNStatus()
-          self.queue.async {
+          self.queue.sync {
             self.eventDrainGeneration &+= 1
             self.forwardingEvents = true
             self.startEventPolling()
@@ -142,12 +142,15 @@ final class IOSServicePlugin {
   }
 
   private func shutdown(result: @escaping FlutterResult) {
-    queue.async {
-      self.eventDrainGeneration &+= 1
-      self.forwardingEvents = false
-      self.eventDrainInProgress = false
-      self.eventTimer?.cancel()
-      self.eventTimer = nil
+    // The Flutter shutdown reply is sent only after the serial queue has
+    // invalidated any in-flight drain. A callback queued later sees the new
+    // generation and cannot acknowledge an event from the previous lifetime.
+    queue.sync {
+      eventDrainGeneration &+= 1
+      forwardingEvents = false
+      eventDrainInProgress = false
+      eventTimer?.cancel()
+      eventTimer = nil
     }
     if let vpnStatusObserver {
       NotificationCenter.default.removeObserver(vpnStatusObserver)
