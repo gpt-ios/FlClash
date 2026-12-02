@@ -37,12 +37,18 @@ private final class IOSCoreResultHandler: NSObject, MobileResultHandlerProtocol 
 /// The iOS implementation intentionally has no Android process-owner lookup
 /// or socket-protection operation.
 private final class IOSCoreTunHandler: NSObject, MobileTunHandlerProtocol {
+  private let callbacks: PacketTunnelTunCallbacks
+
+  init(callbacks: PacketTunnelTunCallbacks) {
+    self.callbacks = callbacks
+  }
+
   func protect(_ fd: Int32, ret0_: UnsafeMutablePointer<ObjCBool>?) throws {
-    ret0_?.pointee = true
+    ret0_?.pointee = ObjCBool(callbacks.protect(fd))
   }
 
   func resolvePackage(_ uid: Int32, error: NSErrorPointer) -> String {
-    ""
+    callbacks.resolvePackage(uid: uid)
   }
 
   func resolveUid(
@@ -51,7 +57,11 @@ private final class IOSCoreTunHandler: NSObject, MobileTunHandlerProtocol {
     target: String?,
     ret0_: UnsafeMutablePointer<Int32>?
   ) throws {
-    ret0_?.pointee = -1
+    ret0_?.pointee = callbacks.resolveUid(
+      protocol: `protocol`,
+      source: source ?? "",
+      target: target ?? ""
+    )
   }
 }
 
@@ -122,7 +132,7 @@ final class GomobilePacketTunnelCoreRuntime: PacketTunnelCoreRuntime {
     // the exact selectors and return conventions it generated.
     MobileStartTun(
       fileDescriptor,
-      IOSCoreTunHandler(),
+      IOSCoreTunHandler(callbacks: callbacks),
       stack,
       address,
       dns,
