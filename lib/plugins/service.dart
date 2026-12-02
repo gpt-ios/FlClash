@@ -57,11 +57,21 @@ class Service {
     methodChannel.setMethodCallHandler((call) async {
       switch (call.method) {
         case 'event':
-          final methodCall = CoreMethodCall.fromJson(
-            Map<String, Object?>.from(
-              _decodeUtf8Json(call.arguments as Uint8List) as Map,
-            ),
-          );
+          late final CoreMethodCall methodCall;
+          try {
+            methodCall = CoreMethodCall.fromJson(
+              Map<String, Object?>.from(
+                _decodeUtf8Json(call.arguments as Uint8List) as Map,
+              ),
+            );
+          } catch (error) {
+            // The native iOS durable queue recognizes this explicit poison
+            // event response and archives the original bytes before advancing.
+            throw PlatformException(
+              code: 'INVALID_CORE_EVENT',
+              message: 'Unable to decode Core event envelope: $error',
+            );
+          }
           for (final event in coreEventsFromData(methodCall.arguments)) {
             _dispatch(
               'Core event ${event.type.name}',
