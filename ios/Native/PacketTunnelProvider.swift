@@ -197,15 +197,36 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     )
   }
 
-  private func cancelStartupAndTakeCore() -> (PacketTunnelCoreRuntime?, ((Error?) -> Void)?) {
+  private func cancelStartupAndTakeCore() -> (PacketTunnelCoreRuntime?, ((Error?) -> Void)?, UInt64) {
     startupLock.lock()
     startupGeneration &+= 1
+    let generation = startupGeneration
     let completion = pendingStartCompletion
     pendingStartCompletion = nil
     let runtime = core
     core = nil
     startupLock.unlock()
-    return (runtime, completion)
+    return (runtime, completion, generation)
+  }
+
+  private func clearNetworkSettingsIfCurrent(
+    generation: UInt64,
+    completion: @escaping () -> Void
+  ) {
+    startupLock.lock()
+    guard startupGeneration == generation else {
+      startupLock.unlock()
+      completion()
+      return
+    }
+    // Order the stop cleanup before any later start's settings request. If a
+    // new generation already began, its settings must not be cleared here.
+    setTunnelNetworkSettings(nil) { _ in
+      DispatchQueue.global(qos: .utility).async {
+        completion()
+      }
+    }
+    startupLock.unlock()
   }
 
   override func startTunnel(
@@ -471,11 +492,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     with reason: NEProviderStopReason,
     completionHandler: @escaping () -> Void
   ) {
-    let (runtime, pendingCompletion) = cancelStartupAndTakeCore()
+    let (runtime, pendingCompletion, generation) = cancelStartupAndTakeCore()
     pendingCompletion?(startupCancelledError)
     runtime?.setEventListener(nil)
     runtime?.stopTun()
-    setTunnelNetworkSettings(nil) { _ in completionHandler() }
+    clearNetworkSettingsIfCurrent(generation: generation, completion: completionHandler)
   }
 
   private func appGroupIdentifier() throws -> String {
