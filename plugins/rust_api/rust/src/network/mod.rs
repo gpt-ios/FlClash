@@ -104,7 +104,7 @@ fn settle(receiver: &Receiver<Signal>, quiet: Duration, max: Duration) -> bool {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "ios", windows))]
 mod platform {
     #[cfg(target_os = "linux")]
     pub use super::linux::{state, watch};
@@ -116,7 +116,7 @@ mod platform {
     pub use super::windows::{state, watch};
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "ios", windows)))]
 mod platform {
     pub fn state() -> Option<super::NetworkState> {
         None
