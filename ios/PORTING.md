@@ -81,12 +81,16 @@ descriptor, and hands the descriptor plus the existing stack/address/DNS/TUN
 options to a narrow `PacketTunnelCoreRuntime` interface. Stop shuts down the
 Core TUN and clears NetworkExtension settings.
 
-The generated gomobile API adapter is intentionally not fabricated. The
-extension must register `PacketTunnelCoreRuntimeRegistry.factory` with a real
-adapter backed by `ClashCore.xcframework`; until that adapter and extension
-bundle target exist, the provider returns an explicit startup error rather
-than pretending the VPN connected. `TunnelFileDescriptor` and the Darwin TUN
-handoff still require device validation.
+`ios/Native/GomobilePacketTunnelCoreRuntime.swift` now implements the
+provider runtime using the generated `ClashCore` module surface used by the
+reference project's gomobile bridge. It implements the generated result and
+TUN callback protocols, retains one-shot result handlers until Go replies,
+retains the event handler until detached, and registers the runtime factory
+before provider startup. The adapter is source-integrated but has not yet been
+compiled against a locally generated framework: selector/nullability
+compatibility must be confirmed by running `ios/scripts/bind_core.sh` on
+macOS/Xcode. `TunnelFileDescriptor` and the Darwin TUN handoff still require
+device validation.
 
 ## Core RPC process boundary
 
@@ -97,8 +101,9 @@ UTF-8 JSON request to the same Core runtime that owns the TUN. The app-side
 Dart `Uint8List` and response-envelope/spill-file contract can be preserved.
 Core event callbacks are currently appended to an App Group JSONL queue; a
 Runner-side event-drain/notification bridge is still required before Dart event
-listeners receive them. The generated gomobile runtime adapter remains a
-separate required integration and is not yet implemented.
+listeners receive them. The generated gomobile runtime adapter is now
+implemented; generated-module compilation and extension-target linkage remain
+unverified.
 
 ## Go Core binding preparation
 
