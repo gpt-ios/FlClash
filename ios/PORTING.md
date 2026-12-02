@@ -467,3 +467,11 @@ existing revision-stamped `stopped` report for Dart when the user has not
 requested a stop. A requested stop clears the desired-running state first and
 continues to suppress failure reporting. Actual status ordering and observer
 behavior still require simulator/device validation.
+
+Unexpected VPN disconnect reporting now captures the current start revision and
+clears its desired-running flag atomically under `ServiceCommandState`'s lock.
+This avoids a race where a newer start could arrive between separately reading
+the desired-running flag and revision, causing an old disconnect notification
+to be attributed to the new start. A user-requested stop still suppresses the
+unexpected-stop report. The transition and rapid-command behavior requires
+NetworkExtension integration tests on simulator/device.
