@@ -47,6 +47,10 @@ final class IOSServicePlugin {
   // that were already in flight when Service.shutdown or a later init occurs.
   private var eventDrainInProgress = false
   private var eventDrainGeneration: UInt64 = 0
+  // A timed-out Flutter reply may still arrive later. Each delivery attempt
+  // gets a token so that only its own live callback can acknowledge the event.
+  private var eventDrainAttempt: UInt64 = 0
+  private let eventDeliveryTimeout: DispatchTimeInterval = .seconds(15)
   // Serial-queue confined token prevents an async prepare() from reactivating
   // event forwarding after a later shutdown or a newer init request.
   private var serviceLifecycleGeneration: UInt64 = 0
@@ -480,26 +484,45 @@ final class IOSServicePlugin {
       }
       return
     }
+    eventDrainAttempt &+= 1
+    let attempt = eventDrainAttempt
     let payload = FlutterStandardTypedData(bytes: data)
+
+    // Flutter's reply callback normally arrives quickly, but a missing or
+    // wedged Dart handler must not permanently block the serial event drain.
+    // A timeout releases this attempt; a later retry may duplicate work if the
+    // original Dart handler was still executing, which is consistent with the
+    // queue's at-least-once contract.
+    queue.asyncAfter(deadline: .now() + eventDeliveryTimeout) {
+      guard self.forwardingEvents,
+            self.eventDrainGeneration == generation,
+            self.eventDrainInProgress,
+            self.eventDrainAttempt == attempt else { return }
+      self.eventDrainAttempt &+= 1
+      self.eventDrainInProgress = false
+    }
+
     DispatchQueue.main.async {
       self.serviceChannel.invokeMethod("event", arguments: payload) { response in
         self.queue.async {
-          // The cursor advances only after Dart's method-channel handler replies.
-          // A crash between delivery and cursor persistence can cause a duplicate,
-          // giving the queue at-least-once rather than silent at-most-once delivery.
-          // shutdown/re-init invalidates an outstanding method-channel reply.
-          // Do not acknowledge it or continue draining an obsolete batch.
+          // Only the current attempt may acknowledge. This also rejects late
+          // replies after timeout, retry, shutdown, or reinitialization.
           guard self.forwardingEvents,
-                self.eventDrainGeneration == generation else { return }
+                self.eventDrainGeneration == generation,
+                self.eventDrainInProgress,
+                self.eventDrainAttempt == attempt else { return }
           if response is FlutterError ||
               (response as AnyObject?) === FlutterMethodNotImplemented {
+            self.eventDrainAttempt &+= 1
             self.eventDrainInProgress = false
             return
           }
           do {
             try self.writeEventCursor(nextOffset, to: cursorURL)
+            self.eventDrainAttempt &+= 1
             self.deliverCoreEvents(records, index: index + 1, cursorURL: cursorURL, generation: generation)
           } catch {
+            self.eventDrainAttempt &+= 1
             self.eventDrainInProgress = false
           }
         }
