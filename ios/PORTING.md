@@ -441,9 +441,11 @@ ordinary delivery failures. UTF-8/JSON decoding and CoreMethodCall envelope
 conversion failures return the explicit INVALID_CORE_EVENT platform error.
 The Runner responds only to that error by appending the exact original event
 bytes, base64-encoded one record per line, to
-core_events.deadletter.jsonl in the App Group. It fsyncs the archive and its containing directory before
-persisting the event cursor, so a failed archive write or directory durability
-barrier leaves the source event pending for retry rather than discarding it.
+core_events.deadletter.jsonl in the App Group. It records the archive's original length and rolls back a partial append
+(with a best-effort fsync) if writing or syncing the record fails. It then
+fsyncs the archive and its containing directory before persisting the event
+cursor, so an incomplete archive record cannot corrupt the next retry and a
+failed archive operation leaves the source event pending rather than discarding it.
 
 Other Flutter errors and missing handlers still leave the cursor unchanged.
 The dead-letter archive is intentionally not automatically deleted or
