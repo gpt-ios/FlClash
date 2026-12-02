@@ -4,10 +4,16 @@
 <dict>
   <key>CFBundleDisplayName</key>
   <string>FlClash Packet Tunnel</string>
+  <key>CFBundleExecutable</key>
+  <string>$(EXECUTABLE_NAME)</string>
   <key>CFBundleIdentifier</key>
   <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
+  <key>CFBundleShortVersionString</key>
+  <string>$(FLUTTER_BUILD_NAME)</string>
+  <key>CFBundleVersion</key>
+  <string>$(FLUTTER_BUILD_NUMBER)</string>
   <key>CFBundleName</key>
   <string>FlClashPacketTunnel</string>
   <key>CFBundlePackageType</key>
