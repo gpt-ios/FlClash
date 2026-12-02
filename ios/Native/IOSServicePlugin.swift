@@ -300,9 +300,13 @@ final class IOSServicePlugin {
     ) { [weak self] _ in
       guard let self else { return }
       let status = connection.status
+      // NetworkExtension may publish an intermediate .disconnecting
+      // notification before the terminal .disconnected notification. Keep
+      // that transition armed so the final state still reaches Dart.
       let wasActive = self.lastVPNStatus == .connecting ||
         self.lastVPNStatus == .connected ||
-        self.lastVPNStatus == .reasserting
+        self.lastVPNStatus == .reasserting ||
+        self.lastVPNStatus == .disconnecting
       self.lastVPNStatus = status
       guard wasActive,
             status == .disconnected || status == .invalid,
