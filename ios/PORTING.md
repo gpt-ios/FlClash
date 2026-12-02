@@ -553,3 +553,18 @@ build phase. The unsigned simulator app is uploaded as a short-lived Actions
 artifact. It is a compile/integration gate only: it does not produce a
 device-installable signed IPA, does not validate Apple Developer entitlements,
 and does not replace physical-device VPN testing.
+
+
+## CI simulator build ordering
+
+The GitHub Actions simulator job explicitly runs `ios/scripts/bind_core.sh`
+after Flutter dependencies are resolved and before invoking
+`flutter build ios`. The Xcode Packet Tunnel target retains the same script
+as a local-build fallback, but CI must not rely on the extension target's
+script phase to create a framework that Xcode may resolve while preparing
+target dependencies. The explicit prebuild guarantees that
+`build/ios/ClashCore.xcframework` exists before Xcode starts resolving and
+linking the Packet Tunnel target. This change addresses the first observed CI
+failure (missing XCFramework); it does not establish that gomobile generation
+or the subsequent Apple SDK compile succeeds. Those results must come from the
+next GitHub Actions run.
