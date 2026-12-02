@@ -174,6 +174,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       let sharedState = try Data(contentsOf: sharedStateURL)
       let configuration = try PacketTunnelConfiguration(sharedStateJSON: sharedState)
 
+      _ = PacketTunnelCoreRuntimeRegistration.registered
       guard let factory = PacketTunnelCoreRuntimeRegistry.factory else {
         throw ProviderError.coreAdapterUnavailable
       }
