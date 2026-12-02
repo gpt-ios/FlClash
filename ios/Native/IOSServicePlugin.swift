@@ -55,6 +55,7 @@ final class IOSServicePlugin {
   // event forwarding after a later shutdown or a newer init request.
   private var serviceLifecycleGeneration: UInt64 = 0
   private var vpnStatusObserver: NSObjectProtocol?
+  private var vpnStatusObserverGeneration: UInt64 = 0
   private var vpnConfigurationObserver: NSObjectProtocol?
   private var lastVPNStatus: NEVPNStatus = .invalid
 
@@ -172,10 +173,12 @@ final class IOSServicePlugin {
       eventTimer?.cancel()
       eventTimer = nil
     }
+    vpnStatusObserverGeneration &+= 1
     if let vpnStatusObserver {
       NotificationCenter.default.removeObserver(vpnStatusObserver)
       self.vpnStatusObserver = nil
     }
+    lastVPNStatus = .invalid
     result(true)
   }
 
@@ -312,6 +315,7 @@ final class IOSServicePlugin {
 
   private func handleVPNConfigurationChange() {
     let shouldReobserve = vpnStatusObserver != nil
+    vpnStatusObserverGeneration &+= 1
     if let vpnStatusObserver {
       NotificationCenter.default.removeObserver(vpnStatusObserver)
       self.vpnStatusObserver = nil
@@ -342,12 +346,16 @@ final class IOSServicePlugin {
   private func observeVPNStatus() {
     guard vpnStatusObserver == nil,
           let connection = tunnelManager?.vpnConnection else { return }
+    vpnStatusObserverGeneration &+= 1
+    let observerGeneration = vpnStatusObserverGeneration
     vpnStatusObserver = NotificationCenter.default.addObserver(
       forName: .NEVPNStatusDidChange,
       object: connection,
       queue: .main
     ) { [weak self] _ in
-      guard let self else { return }
+      guard let self,
+            self.vpnStatusObserverGeneration == observerGeneration,
+            self.tunnelManager?.vpnConnection === connection else { return }
       let status = connection.status
       // NetworkExtension may publish an intermediate .disconnecting
       // notification before the terminal .disconnected notification. Keep
