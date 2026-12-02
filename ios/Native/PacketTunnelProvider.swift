@@ -329,6 +329,15 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     // generation has performed its final StopTun. A later start must not begin
     // QuickSetup in the gap between an old setup callback and its cleanup.
     coreLifecycleQueue.async { [weak self, runtime] in
+      guard let self else {
+        runtime.setEventListener(nil)
+        runtime.stopTun()
+        return
+      }
+      // A start may have been stopped or superseded while waiting behind an
+      // older QuickSetup. Do not let an obsolete queued task touch global Go state.
+      guard self.isCurrentStartup(generation) else { return }
+
       let setupCompleted = DispatchSemaphore(value: 0)
       var setupMessage: String?
       runtime.quickSetup(
@@ -342,11 +351,6 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
       // Keep the runtime alive until QuickSetup replies. If stopTunnel wins
       // while Go is still setting up, stop it again before releasing the lane.
-      guard let self else {
-        runtime.setEventListener(nil)
-        runtime.stopTun()
-        return
-      }
       guard self.isCurrentStartup(generation) else {
         runtime.setEventListener(nil)
         runtime.stopTun()
