@@ -2,6 +2,8 @@
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "ios")]
+mod ios;
 #[cfg(any(target_os = "linux", test))]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod netlink;
@@ -46,7 +48,7 @@ pub fn listen(sink: StreamSink<NetworkState, SseCodec>) {
 }
 
 #[cfg_attr(
-    not(any(target_os = "linux", target_os = "macos", windows)),
+    not(any(target_os = "linux", target_os = "macos", target_os = "ios", windows)),
     allow(dead_code)
 )]
 #[derive(Clone)]
@@ -60,7 +62,7 @@ impl Notifier {
 
 fn start() -> Option<Sender<Signal>> {
     let (sender, receiver) = mpsc::channel();
-    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "ios", windows))]
     platform::watch(Notifier(sender.clone()));
     std::thread::Builder::new()
         .name("network-watch".to_owned())
@@ -108,6 +110,8 @@ mod platform {
     pub use super::linux::{state, watch};
     #[cfg(target_os = "macos")]
     pub use super::macos::{state, watch};
+    #[cfg(target_os = "ios")]
+    pub use super::ios::{state, watch};
     #[cfg(windows)]
     pub use super::windows::{state, watch};
 }
