@@ -582,6 +582,16 @@ final class IOSServicePlugin {
     guard fsync(descriptor) == 0 else {
       throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
     }
+    // The archive may have been created by this append. Sync the containing
+    // directory before allowing the source cursor to advance.
+    let directoryDescriptor = Darwin.open(directoryURL.path, O_RDONLY)
+    guard directoryDescriptor >= 0 else {
+      throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
+    defer { _ = close(directoryDescriptor) }
+    guard fsync(directoryDescriptor) == 0 else {
+      throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
   }
 
   private func compactConsumedEvents(at url: URL, cursorURL: URL) {
