@@ -68,6 +68,12 @@ jobs:
       - name: Resolve Flutter packages
         run: flutter pub get
 
+      - name: Generate Go Core XCFramework
+        env:
+          PLATFORM_NAME: iphonesimulator
+          IPHONEOS_DEPLOYMENT_TARGET: '15.0'
+        run: ios/scripts/bind_core.sh
+
       - name: Build iOS Simulator app and Packet Tunnel extension
         run: flutter build ios --simulator --debug --no-codesign
 
