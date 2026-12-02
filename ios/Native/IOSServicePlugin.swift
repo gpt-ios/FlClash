@@ -47,6 +47,9 @@ final class IOSServicePlugin {
   // that were already in flight when Service.shutdown or a later init occurs.
   private var eventDrainInProgress = false
   private var eventDrainGeneration: UInt64 = 0
+  // Serial-queue confined token prevents an async prepare() from reactivating
+  // event forwarding after a later shutdown or a newer init request.
+  private var serviceLifecycleGeneration: UInt64 = 0
   private var vpnStatusObserver: NSObjectProtocol?
   private var lastVPNStatus: NEVPNStatus = .invalid
 
@@ -123,16 +126,26 @@ final class IOSServicePlugin {
   }
 
   private func initialize(result: @escaping FlutterResult) {
+    let generation = queue.sync { () -> UInt64 in
+      serviceLifecycleGeneration &+= 1
+      return serviceLifecycleGeneration
+    }
     Task {
       do {
         try await requireTunnelManager().prepare()
         DispatchQueue.main.async {
-          self.observeVPNStatus()
-          self.queue.sync {
+          let activated = self.queue.sync { () -> Bool in
+            guard self.serviceLifecycleGeneration == generation else { return false }
             self.eventDrainGeneration &+= 1
             self.forwardingEvents = true
             self.startEventPolling()
+            return true
           }
+          guard activated else {
+            result("Service initialization was cancelled.")
+            return
+          }
+          self.observeVPNStatus()
           result("")
         }
       } catch {
@@ -146,6 +159,7 @@ final class IOSServicePlugin {
     // invalidated any in-flight drain. A callback queued later sees the new
     // generation and cannot acknowledge an event from the previous lifetime.
     queue.sync {
+      serviceLifecycleGeneration &+= 1
       eventDrainGeneration &+= 1
       forwardingEvents = false
       eventDrainInProgress = false
