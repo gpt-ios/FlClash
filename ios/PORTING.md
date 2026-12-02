@@ -375,3 +375,23 @@ Applying the new generation's NetworkExtension settings is also issued under the
 ## Runner Service initialization cancellation
 
 The Runner now assigns a serial-queue lifecycle generation when each Service.init() begins. Its asynchronous NetworkExtension preference preparation may enable event polling and attach the VPN status observer only if that generation is still current. Service.shutdown() and any newer init() invalidate older preparations, so a delayed completion cannot resurrect event forwarding after shutdown or supersede a later initialization. A cancelled init returns a non-empty error string through the existing Dart contract. This closes the source-level init/shutdown race; concurrent initialization and shutdown still need Flutter/NetworkExtension runtime tests.
+
+## Serializing the process-global Go Core lifecycle
+
+The gomobile API in `core/mobile/mobile.go` is a set of package-level
+functions, not an instance-owned Core. In particular, each Swift runtime
+wrapper calls the same Go `QuickSetup`, `StartTun`, and `StopTun` state.
+Because `QuickSetup` runs asynchronously and exposes no cancellation handle,
+a stale setup callback could otherwise call `StopTun` after a newer tunnel
+has already begun configuring the shared Core.
+
+The Packet Tunnel now holds a dedicated Core lifecycle queue across the full
+asynchronous `QuickSetup` operation, including its callback's generation
+check, TUN attach, and stale-generation cleanup. A newer startup can be
+queued while an older setup is pending, but it cannot call `QuickSetup` until
+the older callback has returned and any required `StopTun` cleanup has run.
+`stopTunnel` still invalidates the current startup immediately and stops the
+active Go Core; the old setup callback performs a final cleanup before the
+queue admits the next setup. This addresses the identified cross-generation
+global-Core race at source level. It does not replace real repeated
+start/stop, callback timing, and deadlock tests on an iOS device.
