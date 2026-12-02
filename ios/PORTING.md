@@ -414,3 +414,22 @@ records have been durably removed. Delivery remains at-least-once: a crash
 after Dart handles an event but before the cursor replacement is durable can
 redeliver that event. Filesystem and power-loss behavior still requires testing
 on APFS with the real App Group container; no device durability claim is made.
+
+## Event delivery callback timeout
+
+The Runner now gives each Dart event delivery attempt a 15-second reply
+deadline. If the MethodChannel reply does not arrive, the serial drain releases
+the in-flight flag so the next poll can retry the still-unacknowledged record.
+Each attempt has a monotonically increasing token; a late reply from an expired
+attempt, or from an earlier Service generation, cannot advance the persisted
+cursor. MethodChannel errors likewise leave the cursor unchanged and permit a
+later retry.
+
+A timeout cannot cancel Dart code that is already executing. If that handler
+continues after the deadline, a retry can overlap it and the event may be
+processed more than once. This is deliberately still at-least-once delivery;
+listeners should tolerate duplicate events. The timeout is a liveness recovery
+mechanism, not proof that the prior handler stopped. A malformed event that
+repeatedly returns a MethodChannel error can still block later records through
+retries and needs a separate dead-letter policy that preserves the original
+payload rather than silently discarding it.
