@@ -74,6 +74,17 @@ final class ServiceCommandState {
     ]
   }
 
+  /// Adopts a tunnel that NetworkExtension kept alive while the Runner
+  /// process was absent. Preserve the current command revision so subsequent
+  /// stopped reports match the Dart Service instance after restoration.
+  func adoptCurrentConnection() -> Int {
+    lock.lock()
+    defer { lock.unlock() }
+    storedStartRequested = true
+    stoppedReportSent = false
+    return storedRevision
+  }
+
   /// Restores the desired-running state when a stop command could not
   /// even be issued (for example, preference preparation failed). A newer
   /// command or a completed transition always wins.
