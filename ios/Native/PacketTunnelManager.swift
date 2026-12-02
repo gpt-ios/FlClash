@@ -59,14 +59,23 @@ final class PacketTunnelManager {
         return proto.providerBundleIdentifier == providerBundleIdentifier
       }) ?? NETunnelProviderManager()
 
-      let proto = NETunnelProviderProtocol()
-      proto.providerBundleIdentifier = providerBundleIdentifier
-      proto.serverAddress = "FlClash"
-      proto.providerConfiguration = ["appGroupIdentifier": appGroupIdentifier]
-      selected.protocolConfiguration = proto
-      selected.localizedDescription = localizedDescription
-      selected.isEnabled = true
-      try await selected.saveToPreferences()
+      let existingProto = selected.protocolConfiguration as? NETunnelProviderProtocol
+      let configurationMatches = existingProto?.providerBundleIdentifier == providerBundleIdentifier &&
+        existingProto?.serverAddress == "FlClash" &&
+        (existingProto?.providerConfiguration?["appGroupIdentifier"] as? String) == appGroupIdentifier
+      let metadataMatches = selected.localizedDescription == localizedDescription && selected.isEnabled
+      if !configurationMatches || !metadataMatches {
+        let proto = existingProto ?? NETunnelProviderProtocol()
+        proto.providerBundleIdentifier = providerBundleIdentifier
+        proto.serverAddress = "FlClash"
+        proto.providerConfiguration = ["appGroupIdentifier": appGroupIdentifier]
+        selected.protocolConfiguration = proto
+        selected.localizedDescription = localizedDescription
+        selected.isEnabled = true
+        try await selected.saveToPreferences()
+      }
+      // Always reload after the optional save so the cached object reflects
+      // the preferences daemon's latest persisted representation.
       try await selected.loadFromPreferences()
       return selected
     }
@@ -85,6 +94,17 @@ final class PacketTunnelManager {
     if storedManager == nil {
       storedManager = prepared
     }
+    preparationTask = nil
+  }
+
+  /// Drops cached NetworkExtension objects after the system reports that
+  /// VPN preferences changed (including removal or reset outside this app).
+  /// In-flight preparation results are prevented from repopulating the cache.
+  func invalidatePreferencesCache() {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    preparationGeneration &+= 1
+    storedManager = nil
     preparationTask = nil
   }
 
