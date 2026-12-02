@@ -514,3 +514,14 @@ cycles. A fresh manager is therefore discovered after external removal/reset,
 while a Runner process restart naturally begins with a new preference load.
 Notification delivery, preference races, and connection rebinding still need
 validation on iOS; this source-level recovery is not a substitute for device tests.
+
+## VPN status observer generation isolation
+
+Each Runner VPN status observer now captures a monotonically increasing observer
+generation and the exact `NEVPNConnection` instance it was installed for. A queued
+notification from an observer removed during configuration replacement or
+Service shutdown is ignored unless both the generation and current connection
+identity still match. This prevents a late callback from an old connection from
+being interpreted as a disconnect of a newly loaded/reconnected tunnel. The
+observer generation is advanced before detaching old observers; actual
+NetworkExtension callback ordering still requires simulator/device testing.
