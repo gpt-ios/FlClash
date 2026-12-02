@@ -31,8 +31,9 @@ provided by NetworkExtension and passes a duplicated descriptor to the Go core.
 - Dart platform routing now selects the mobile Core service for iOS without loading Android
   manager/tile wrappers.
 - The Rust native-assets target mapper includes iOS device and simulator triples.
-- Desktop-only Rust IPC and global-hotkey dependencies are excluded from iOS; the shared
-  bindings resolve to the existing unsupported-platform stubs on mobile.
+- Desktop-only Rust IPC and global-hotkey dependencies are excluded from iOS. Wi-Fi and
+  network-change monitoring use the existing unsupported stubs only where iOS has no native
+  equivalent; iOS now uses Network.framework for path changes.
 - Rust target mapping tests cover iOS device and simulator triples. They are committed but
   have not been run in a macOS/Xcode build environment.
 
@@ -359,3 +360,5 @@ The native plugin registry now strongly retains the `AppGroupPathProvider` for t
 The Runner target now declares `Runner/Runner-Bridging-Header.h` as its Swift Objective-C bridging header. Flutter generates the imported `GeneratedPluginRegistrant.h` alongside `GeneratedPluginRegistrant.m` during package resolution; this keeps the Swift `AppDelegate` able to register generated plugins without checking generated Flutter files into the repository.
 
 A repeated `startTunnel` attempt now takes and stops any runtime installed by the previous generation before publishing a replacement. Without this cleanup, a second start arriving after event-listener installation but before the first QuickSetup/StartTun completion could replace the provider's `core` reference while leaving the first Go runtime and event listener alive. The stale QuickSetup callback still performs its own late cleanup if Go finishes after the new attempt begins.
+
+The Rust `networkChanges()` stream now has an iOS implementation backed by `NWPathMonitor` from Network.framework. It reports initial and subsequent Wi-Fi/cellular path changes through the existing `NetworkState` stream so `ConnectivityManager` can refresh route/host state when the active path changes. The iOS monitor leaves `NetworkState.vpn` false because Network.framework does not expose a reliable active-VPN flag; the app's own Packet Tunnel status remains observed through NetworkExtension. The Rust binding and Apple framework link have not yet been compiled on an iOS SDK.
