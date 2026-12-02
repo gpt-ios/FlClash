@@ -58,6 +58,22 @@ final class ServiceCommandState {
     ]
   }
 
+  /// Atomically completes whichever start is current when an unexpected
+  /// terminal VPN status is observed. Keeping the desired-state check and
+  /// revision capture under one lock prevents a newer start from being
+  /// mistaken for the attempt that just disconnected.
+  func completeCurrentStart(failure: String) -> [String: Any]? {
+    lock.lock()
+    defer { lock.unlock() }
+    guard storedStartRequested, !stoppedReportSent else { return nil }
+    storedStartRequested = false
+    stoppedReportSent = true
+    return [
+      "revision": storedRevision,
+      "failure": failure,
+    ]
+  }
+
   /// Used after asynchronous preparation to discard work superseded by a
   /// newer user command.
   func isCurrent(revision candidate: Int, startRequested: Bool) -> Bool {
