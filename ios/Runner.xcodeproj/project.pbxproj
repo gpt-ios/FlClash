@@ -19,7 +19,6 @@
     A0000000000000000000000D = {isa = PBXBuildFile; fileRef = A0000000000000000000001C; };
     A0000000000000000000000E = {isa = PBXBuildFile; fileRef = A0000000000000000000001D; };
     A0000000000000000000000F = {isa = PBXBuildFile; fileRef = A0000000000000000000001E; };
-    A00000000000000000000010 = {isa = PBXBuildFile; fileRef = A0000000000000000000001F; };
     A00000000000000000000020 = {isa = PBXBuildFile; fileRef = A00000000000000000000021; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
     A00000000000000000000022 = {isa = PBXBuildFile; fileRef = A00000000000000000000023; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
     A0000000000000000000003C = {isa = PBXBuildFile; fileRef = A00000000000000000000024; };
@@ -58,7 +57,6 @@
     A0000000000000000000002B = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
     A0000000000000000000002C = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PacketTunnel.entitlements; sourceTree = "<group>"; };
     A0000000000000000000002D = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-    A0000000000000000000002E = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = contents.xcworkspacedata; sourceTree = "<group>"; };
     A00000000000000000000037 = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Main.storyboard; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
     A00000000000000000000039 = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 
@@ -84,7 +82,6 @@
 
     A00000000000000000000060 = {isa = PBXContainerItemProxy; containerPortal = A00000000000000000000070; proxyType = 1; remoteGlobalIDString = A00000000000000000000080; remoteInfo = PacketTunnel; };
     A00000000000000000000061 = {isa = PBXTargetDependency; target = A00000000000000000000080; targetProxy = A00000000000000000000060; };
-    A00000000000000000000062 = {isa = PBXTargetDependency; target = A00000000000000000000080; targetProxy = A00000000000000000000060; };
     A00000000000000000000063 = {isa = XCLocalSwiftPackageReference; relativePath = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; };
     A00000000000000000000041 = {isa = XCSwiftPackageProductDependency; package = A00000000000000000000063; productName = FlutterGeneratedPluginSwiftPackage; };
 
