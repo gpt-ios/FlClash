@@ -74,6 +74,20 @@ final class ServiceCommandState {
     ]
   }
 
+  /// Restores the desired-running state when a stop command could not
+  /// even be issued (for example, preference preparation failed). A newer
+  /// command or a completed transition always wins.
+  @discardableResult
+  func restoreStartRequest(revision candidate: Int) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    guard candidate == storedRevision, !storedStartRequested, !stoppedReportSent else {
+      return false
+    }
+    storedStartRequested = true
+    return true
+  }
+
   /// Used after asynchronous preparation to discard work superseded by a
   /// newer user command.
   func isCurrent(revision candidate: Int, startRequested: Bool) -> Bool {
