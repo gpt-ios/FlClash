@@ -96,10 +96,19 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     startupLock.lock()
     startupGeneration &+= 1
     let previousCompletion = pendingStartCompletion
+    let previousRuntime = core
+    core = nil
     pendingStartCompletion = completion
     let generation = startupGeneration
     startupLock.unlock()
+
+    // A repeated start can supersede an attempt after its runtime and event
+    // listener were installed but before QuickSetup/StartTun finished. Take
+    // and stop that runtime here so it cannot be orphaned when installCore
+    // publishes the replacement instance.
     previousCompletion?(startupCancelledError)
+    previousRuntime?.setEventListener(nil)
+    previousRuntime?.stopTun()
     return generation
   }
 
