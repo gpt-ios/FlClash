@@ -306,3 +306,38 @@ reply. This gives the Dart Service lifecycle methods a clear ordering boundary
 with outstanding event acknowledgements. The queue synchronization is a small
 in-memory critical section; it still requires main-thread and lifecycle stress
 tests on an iOS runtime.
+
+
+## Xcode project and target wiring
+
+A minimal `ios/Runner.xcodeproj` now defines only the FlClash Runner app and
+the `PacketTunnel` NetworkExtension target. The Runner target compiles the
+Flutter entry point and Runner-side channel/state/manager sources; the
+extension compiles the Packet Tunnel provider, configuration, descriptor,
+gomobile adapter, and its shared-state primitive. The Runner embeds the
+Packet Tunnel appex. The extension links NetworkExtension and the generated
+`build/ios/ClashCore.xcframework`, and runs `scripts/bind_core.sh` before
+compilation. Flutter's generated local Swift package is referenced from
+`Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage`, which is
+created by the Flutter package-resolution step.
+
+The project deliberately contains no Widget, certificate server, helper
+service, or unrelated reference-fork target. The shared scheme and workspace
+are committed, while Flutter-generated files under `ios/Flutter/Generated.xcconfig`,
+the generated plugin registrant, the generated local Swift package, and the
+Go XCFramework remain build outputs and are not checked in.
+
+Before signing, supply a real `FLCLASH_APP_GROUP_IDENTIFIER` that is enabled
+for both App IDs in the Apple Developer account. The default app bundle ID
+is `com.follow.clash`; the extension ID is
+`com.follow.clash.PacketTunnel`. Change both bundle IDs and the App Group
+identifier together to match the signing team. Run `flutter pub get` (and
+the repository's required native-asset preparation), then open
+`ios/Runner.xcodeproj` in Xcode and select a valid Team/provisioning profile.
+
+This is initial project wiring, not a verified build. The project has not
+been parsed or built by Xcode in this environment; Flutter package generation,
+Apple SDK compilation, signing, extension embedding, gomobile selector
+compatibility, and on-device VPN operation remain unverified. Storyboard and
+launch-resource integration also still needs to be completed before treating
+the app target as launch-ready.
