@@ -355,3 +355,5 @@ the target as launch-ready.
 `PacketTunnelManager`'s preparation task now carries a monotonically increasing generation. A failed older waiter can clear only the task generation it joined; it cannot erase a newer retry that another caller has already started. Successful publication is guarded by the same generation. This closes the concurrent failure/retry cleanup race at source level, but preference-load/save behavior still needs NetworkExtension testing.
 
 The native plugin registry now strongly retains the `AppGroupPathProvider` for the lifetime of the Flutter engine. Its MethodChannel handler captures the provider weakly to avoid a retain cycle, so retaining it in the registry is required; registering a temporary instance would otherwise leave a handler whose owner had already deallocated.
+
+The Runner target now declares `Runner/Runner-Bridging-Header.h` as its Swift Objective-C bridging header. Flutter generates the imported `GeneratedPluginRegistrant.h` alongside `GeneratedPluginRegistrant.m` during package resolution; this keeps the Swift `AppDelegate` able to register generated plugins without checking generated Flutter files into the repository.
