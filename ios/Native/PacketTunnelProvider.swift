@@ -79,6 +79,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
   }
 
   private let startupLock = NSLock()
+  /// Go's mobile API wraps one process-global Core, so QuickSetup operations
+  /// from different Swift runtime wrappers must never overlap.
+  private let coreLifecycleQueue = DispatchQueue(label: "com.follow.clash.packet-tunnel.core-lifecycle")
   private var startupGeneration: UInt64 = 0
   private var pendingStartCompletion: ((Error?) -> Void)?
   private var core: PacketTunnelCoreRuntime?
@@ -321,12 +324,24 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       return
     }
 
-    runtime.quickSetup(
-      initParameters: initJSON,
-      setupParameters: configuration.setupParametersJSON
-    ) { [weak self, runtime] message in
+    // QuickSetup mutates package-level Go state and has no cancellation handle.
+    // Keep this lane occupied until its callback has completed and any stale
+    // generation has performed its final StopTun. A later start must not begin
+    // QuickSetup in the gap between an old setup callback and its cleanup.
+    coreLifecycleQueue.async { [weak self, runtime] in
+      let setupCompleted = DispatchSemaphore(value: 0)
+      var setupMessage: String?
+      runtime.quickSetup(
+        initParameters: initJSON,
+        setupParameters: configuration.setupParametersJSON
+      ) { message in
+        setupMessage = message
+        setupCompleted.signal()
+      }
+      setupCompleted.wait()
+
       // Keep the runtime alive until QuickSetup replies. If stopTunnel wins
-      // while Go is still setting up, stop it again after that async setup ends.
+      // while Go is still setting up, stop it again before releasing the lane.
       guard let self else {
         runtime.setEventListener(nil)
         runtime.stopTun()
@@ -337,7 +352,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         runtime.stopTun()
         return
       }
-      if let message, !message.isEmpty {
+      if let message = setupMessage, !message.isEmpty {
         self.failStartup(
           runtime: runtime,
           generation: generation,
