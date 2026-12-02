@@ -280,10 +280,12 @@ The provider now rolls back a failed startup after the Core runtime has been cre
 
 ## Validation status
 
-The Go build tag, Dart mobile-service routing, and initial Rust iOS target/dependency gating are
-committed. No iOS Xcode project or Packet Tunnel target exists on this branch yet. There is no
-macOS/Xcode build or device VPN validation available, so these changes must not be treated as
-a working iOS app until the native targets, signing, framework generation, and tunnel tests pass.
+The Go build tag, Dart mobile-service routing, Rust iOS target/dependency gating, and initial
+Runner/PacketTunnel Xcode target definitions are committed. The Xcode project and shared scheme
+have only received source-level consistency checks; there is no macOS/Xcode build or device VPN
+validation available. These changes must not be treated as a working iOS app until Flutter package
+generation, Apple SDK compilation, signing, framework generation, extension embedding, and tunnel
+tests pass.
 
 
 `PacketTunnelManager.prepare()` now coalesces concurrent first-run preference loads into a single shared asynchronous task. The manager reference and preparation task are protected by a lock, so concurrent `init`, `start`, and runtime queries reuse the same prepared `NETunnelProviderManager` rather than racing to publish different connection instances. This is source-level synchronization only; concurrent launch and rapid start/stop sequences still require iOS runtime tests.
@@ -315,9 +317,11 @@ the `PacketTunnel` NetworkExtension target. The Runner target compiles the
 Flutter entry point and Runner-side channel/state/manager sources; the
 extension compiles the Packet Tunnel provider, configuration, descriptor,
 gomobile adapter, and its shared-state primitive. The Runner embeds the
-Packet Tunnel appex. The extension links NetworkExtension and the generated
-`build/ios/ClashCore.xcframework`, and runs `scripts/bind_core.sh` before
-compilation. Flutter's generated local Swift package is referenced from
+Packet Tunnel appex. The Runner and extension link NetworkExtension; the extension also links and embeds the generated
+`build/ios/ClashCore.xcframework`, and runs `scripts/bind_core.sh` before compilation. Flutter's
+`Flutter Build`, `Flutter Embed and Thin`, and shared-scheme prepare steps are wired. The project
+uses Flutter's generated local Swift package rather than a CocoaPods Podfile; the package is
+referenced from
 `Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage`, which is
 created by the Flutter package-resolution step.
 
@@ -327,17 +331,21 @@ are committed, while Flutter-generated files under `ios/Flutter/Generated.xcconf
 the generated plugin registrant, the generated local Swift package, and the
 Go XCFramework remain build outputs and are not checked in.
 
-Before signing, supply a real `FLCLASH_APP_GROUP_IDENTIFIER` that is enabled
-for both App IDs in the Apple Developer account. The default app bundle ID
-is `com.follow.clash`; the extension ID is
+Before signing, copy `ios/Flutter/Local.xcconfig.example` to
+`ios/Flutter/Local.xcconfig` and replace the App Group placeholder with a real
+identifier enabled for both App IDs; the local file is ignored by Git. The
+default app bundle ID is `com.follow.clash`; the extension ID is
 `com.follow.clash.PacketTunnel`. Change both bundle IDs and the App Group
 identifier together to match the signing team. Run `flutter pub get` (and
 the repository's required native-asset preparation), then open
 `ios/Runner.xcodeproj` in Xcode and select a valid Team/provisioning profile.
+The Runner has basic Main and LaunchScreen storyboards and includes
+`AppFrameworkInfo.plist`; app icon assets and full launch appearance are not
+part of this initial target scaffold.
 
 This is initial project wiring, not a verified build. The project has not
 been parsed or built by Xcode in this environment; Flutter package generation,
 Apple SDK compilation, signing, extension embedding, gomobile selector
-compatibility, and on-device VPN operation remain unverified. Storyboard and
-launch-resource integration also still needs to be completed before treating
-the app target as launch-ready.
+compatibility, and on-device VPN operation remain unverified. The basic storyboard resources are now included, but their behavior and the
+complete app launch path still need simulator/device validation before treating
+the target as launch-ready.
