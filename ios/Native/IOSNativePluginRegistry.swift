@@ -6,9 +6,12 @@ import Foundation
 @available(iOS 15.0, *)
 enum IOSNativePluginRegistry {
   private static var servicePlugin: IOSServicePlugin?
+  private static var appGroupPathProvider: AppGroupPathProvider?
 
   static func register(with messenger: FlutterBinaryMessenger) {
-    AppGroupPathProvider()?.register(with: messenger)
+    let pathProvider = AppGroupPathProvider()
+    pathProvider?.register(with: messenger)
+    appGroupPathProvider = pathProvider
     servicePlugin = IOSServicePlugin(messenger: messenger)
   }
 }
