@@ -395,3 +395,22 @@ active Go Core; the old setup callback performs a final cleanup before the
 queue admits the next setup. This addresses the identified cross-generation
 global-Core race at source level. It does not replace real repeated
 start/stop, callback timing, and deadlock tests on an iOS device.
+
+
+## Event queue crash durability
+
+The Packet Tunnel now calls `fsync` after a complete JSONL append while still
+holding the App Group file's exclusive advisory lock. If the write or its
+durability barrier fails, it truncates back to the pre-append length and
+attempts to sync that rollback before allowing another writer to append.
+
+The Runner persists each byte-offset cursor through a unique sibling temporary
+file, writes the complete decimal offset, syncs the file, atomically renames
+it over the cursor, and syncs the containing directory. During compaction it
+syncs the truncated event log before publishing cursor zero. This preserves
+the recovery ordering: after a crash, an old cursor beyond the truncated file
+is reset to zero, while a new cursor is never published before the consumed
+records have been durably removed. Delivery remains at-least-once: a crash
+after Dart handles an event but before the cursor replacement is durable can
+redeliver that event. Filesystem and power-loss behavior still requires testing
+on APFS with the real App Group container; no device durability claim is made.
