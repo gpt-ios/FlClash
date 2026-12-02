@@ -142,6 +142,26 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     return true
   }
 
+  private func applyNetworkSettingsIfCurrent(
+    _ settings: NEPacketTunnelNetworkSettings?,
+    generation: UInt64,
+    completion: @escaping (Error?) -> Void
+  ) -> Bool {
+    startupLock.lock()
+    guard startupGeneration == generation, pendingStartCompletion != nil else {
+      startupLock.unlock()
+      return false
+    }
+    setTunnelNetworkSettings(settings) { error in
+      // Never call back into startupLock from inside its critical section.
+      DispatchQueue.global(qos: .userInitiated).async {
+        completion(error)
+      }
+    }
+    startupLock.unlock()
+    return true
+  }
+
   private func finishStartup(generation: UInt64, error: Error?) {
     startupLock.lock()
     guard startupGeneration == generation, let completion = pendingStartCompletion else {
@@ -219,8 +239,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         return
       }
 
-      setTunnelNetworkSettings(
-        networkConfiguration.makeSettings(for: configuration)
+      _ = applyNetworkSettingsIfCurrent(
+        networkConfiguration.makeSettings(for: configuration),
+        generation: generation
       ) { [weak self] settingsError in
         guard let self, self.isCurrentStartup(generation) else { return }
         if let settingsError {
