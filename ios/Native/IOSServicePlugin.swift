@@ -511,6 +511,22 @@ final class IOSServicePlugin {
                 self.eventDrainGeneration == generation,
                 self.eventDrainInProgress,
                 self.eventDrainAttempt == attempt else { return }
+          if let error = response as? FlutterError,
+             error.code == "INVALID_CORE_EVENT" {
+            do {
+              guard let container = FileManager.default.containerURL(
+                forSecurityApplicationGroupIdentifier: self.appGroupIdentifier
+              ) else { throw PluginError.providerUnavailable }
+              try self.appendDeadLetter(data, in: container)
+              try self.writeEventCursor(nextOffset, to: cursorURL)
+              self.eventDrainAttempt &+= 1
+              self.deliverCoreEvents(records, index: index + 1, cursorURL: cursorURL, generation: generation)
+            } catch {
+              self.eventDrainAttempt &+= 1
+              self.eventDrainInProgress = false
+            }
+            return
+          }
           if response is FlutterError ||
               (response as AnyObject?) === FlutterMethodNotImplemented {
             self.eventDrainAttempt &+= 1
@@ -527,6 +543,44 @@ final class IOSServicePlugin {
           }
         }
       }
+    }
+  }
+
+  /// Preserve a poison event before acknowledging it, so one malformed
+  /// envelope cannot permanently block the durable queue.
+  private func appendDeadLetter(_ data: Data, in directoryURL: URL) throws {
+    let url = directoryURL.appendingPathComponent("core_events.deadletter.jsonl", isDirectory: false)
+    let descriptor = Darwin.open(url.path, O_WRONLY | O_CREAT | O_APPEND, S_IRUSR | S_IWUSR)
+    guard descriptor >= 0 else {
+      throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
+    defer { _ = close(descriptor) }
+    guard flock(descriptor, LOCK_EX) == 0 else {
+      throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
+    defer { _ = flock(descriptor, LOCK_UN) }
+
+    // Base64 keeps arbitrary original bytes lossless while retaining a
+    // newline-delimited archive format.
+    let line = Data(data.base64EncodedString().utf8) + Data([0x0A])
+    try line.withUnsafeBytes { rawBuffer in
+      guard let baseAddress = rawBuffer.baseAddress else {
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(EIO))
+      }
+      var written = 0
+      while written < rawBuffer.count {
+        let count = Darwin.write(descriptor, baseAddress.advanced(by: written), rawBuffer.count - written)
+        if count > 0 {
+          written += count
+        } else if count < 0 && errno == EINTR {
+          continue
+        } else {
+          throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+      }
+    }
+    guard fsync(descriptor) == 0 else {
+      throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
     }
   }
 
