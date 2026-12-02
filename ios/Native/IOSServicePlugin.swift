@@ -411,7 +411,8 @@ final class IOSServicePlugin {
           // Do not acknowledge it or continue draining an obsolete batch.
           guard self.forwardingEvents,
                 self.eventDrainGeneration == generation else { return }
-          if response is FlutterError {
+          if response is FlutterError ||
+              (response as AnyObject?) === FlutterMethodNotImplemented {
             self.eventDrainInProgress = false
             return
           }
