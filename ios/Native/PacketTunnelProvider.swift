@@ -361,11 +361,19 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     runtime?.setEventListener(nil)
     runtime?.stopTun()
     startupLock.lock()
-    if let active = core, let runtime, active === runtime { core = nil }
-    startupLock.unlock()
-    setTunnelNetworkSettings(nil) { [weak self] _ in
-      self?.finishStartup(generation: generation, error: error)
+    guard startupGeneration == generation, pendingStartCompletion != nil else {
+      startupLock.unlock()
+      return
     }
+    if let active = core, let runtime, active === runtime { core = nil }
+    // Serialize the rollback request with a newer beginStartup. If the newer
+    // generation already won, this stale failure must not clear its settings.
+    setTunnelNetworkSettings(nil) { [weak self] _ in
+      DispatchQueue.global(qos: .utility).async {
+        self?.finishStartup(generation: generation, error: error)
+      }
+    }
+    startupLock.unlock()
   }
 
   override func handleAppMessage(
