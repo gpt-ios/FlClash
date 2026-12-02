@@ -43,7 +43,10 @@ final class IOSServicePlugin {
   private var tunnelManager: PacketTunnelManager?
   private var forwardingEvents = false
   private var eventTimer: DispatchSourceTimer?
+  // Event-drain state is confined to `queue`; generation invalidates callbacks
+  // that were already in flight when Service.shutdown or a later init occurs.
   private var eventDrainInProgress = false
+  private var eventDrainGeneration: UInt64 = 0
   private var vpnStatusObserver: NSObjectProtocol?
   private var lastVPNStatus: NEVPNStatus = .invalid
 
@@ -125,8 +128,11 @@ final class IOSServicePlugin {
         try await requireTunnelManager().prepare()
         DispatchQueue.main.async {
           self.observeVPNStatus()
-          self.forwardingEvents = true
-          self.startEventPolling()
+          self.queue.async {
+            self.eventDrainGeneration &+= 1
+            self.forwardingEvents = true
+            self.startEventPolling()
+          }
           result("")
         }
       } catch {
@@ -136,9 +142,13 @@ final class IOSServicePlugin {
   }
 
   private func shutdown(result: @escaping FlutterResult) {
-    forwardingEvents = false
-    eventTimer?.cancel()
-    eventTimer = nil
+    queue.async {
+      self.eventDrainGeneration &+= 1
+      self.forwardingEvents = false
+      self.eventDrainInProgress = false
+      self.eventTimer?.cancel()
+      self.eventTimer = nil
+    }
     if let vpnStatusObserver {
       NotificationCenter.default.removeObserver(vpnStatusObserver)
       self.vpnStatusObserver = nil
@@ -298,6 +308,7 @@ final class IOSServicePlugin {
           let container = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: appGroupIdentifier
           ) else { return }
+    let generation = eventDrainGeneration
     let url = container.appendingPathComponent("core_events.jsonl", isDirectory: false)
     let cursorURL = container.appendingPathComponent("core_events.cursor", isDirectory: false)
     guard let handle = try? FileHandle(forReadingFrom: url) else { return }
@@ -340,7 +351,7 @@ final class IOSServicePlugin {
       return
     }
     eventDrainInProgress = true
-    deliverCoreEvents(records, index: 0, cursorURL: cursorURL)
+    deliverCoreEvents(records, index: 0, cursorURL: cursorURL, generation: generation)
   }
 
   private func readEventCursor(at url: URL) -> UInt64 {
@@ -359,8 +370,10 @@ final class IOSServicePlugin {
   private func deliverCoreEvents(
     _ records: [(Data, UInt64)],
     index: Int,
-    cursorURL: URL
+    cursorURL: URL,
+    generation: UInt64
   ) {
+    guard forwardingEvents, eventDrainGeneration == generation else { return }
     guard index < records.count else {
       eventDrainInProgress = false
       if let container = FileManager.default.containerURL(
@@ -378,7 +391,7 @@ final class IOSServicePlugin {
     if data.isEmpty {
       do {
         try writeEventCursor(nextOffset, to: cursorURL)
-        deliverCoreEvents(records, index: index + 1, cursorURL: cursorURL)
+        deliverCoreEvents(records, index: index + 1, cursorURL: cursorURL, generation: generation)
       } catch {
         eventDrainInProgress = false
       }
@@ -391,13 +404,17 @@ final class IOSServicePlugin {
           // The cursor advances only after Dart's method-channel handler replies.
           // A crash between delivery and cursor persistence can cause a duplicate,
           // giving the queue at-least-once rather than silent at-most-once delivery.
+          // shutdown/re-init invalidates an outstanding method-channel reply.
+          // Do not acknowledge it or continue draining an obsolete batch.
+          guard self.forwardingEvents,
+                self.eventDrainGeneration == generation else { return }
           if response is FlutterError {
             self.eventDrainInProgress = false
             return
           }
           do {
             try self.writeEventCursor(nextOffset, to: cursorURL)
-            self.deliverCoreEvents(records, index: index + 1, cursorURL: cursorURL)
+            self.deliverCoreEvents(records, index: index + 1, cursorURL: cursorURL, generation: generation)
           } catch {
             self.eventDrainInProgress = false
           }
