@@ -310,11 +310,7 @@ final class IOSServicePlugin {
       self.lastVPNStatus = status
       guard wasActive,
             status == .disconnected || status == .invalid,
-            self.commandState.startRequested,
-            let report = self.commandState.complete(
-              revision: self.commandState.revision,
-              failure: "service"
-            ) else { return }
+            let report = self.commandState.completeCurrentStart(failure: "service") else { return }
       self.serviceChannel.invokeMethod("stopped", arguments: report)
     }
   }
