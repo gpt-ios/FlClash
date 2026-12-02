@@ -502,8 +502,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     // Never leave a partial JSONL record at EOF: the Runner deliberately waits
     // for a newline before consuming a record, so later appends would otherwise
     // be concatenated to the damaged line indefinitely.
-    if !writeSucceeded {
+    if !writeSucceeded || fsync(descriptor) != 0 {
+      // If either the append or its durability barrier fails, remove the
+      // incomplete/unconfirmed record before releasing the cross-process lock.
       _ = ftruncate(descriptor, originalFile.st_size)
+      _ = fsync(descriptor)
     }
   }
 
