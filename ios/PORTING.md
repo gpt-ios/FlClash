@@ -539,3 +539,17 @@ stale-command filter. This adoption is limited to fresh Service initialization;
 configuration-change observer rebinding does not overwrite a current user stop
 intent. Actual Runner process termination/relaunch and NetworkExtension status
 ordering must be verified on device.
+
+## iOS simulator build automation
+
+The `.github/workflows/ios-build.yaml` workflow runs on pushes to the
+`ios` branch and on manual dispatch. It checks out submodules, selects the
+available Xcode 26.3/26.2 installation, installs the pinned Go and Flutter
+toolchains plus the iOS Rust target triples, supplies a non-secret example
+App Group setting for compilation, and runs
+`flutter build ios --simulator --debug --no-codesign`. This build compiles
+the Runner and Packet Tunnel extension and invokes the gomobile XCFramework
+build phase. The unsigned simulator app is uploaded as a short-lived Actions
+artifact. It is a compile/integration gate only: it does not produce a
+device-installable signed IPA, does not validate Apple Developer entitlements,
+and does not replace physical-device VPN testing.
