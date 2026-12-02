@@ -370,3 +370,8 @@ The failed-start rollback rechecks its generation while holding the startup lock
 Applying the new generation's NetworkExtension settings is also issued under the startup lock. This orders a valid new settings request after any earlier rollback request and prevents a stale generation from issuing settings after a newer start has already taken ownership. Settings callbacks are dispatched out of the lock before rechecking the generation.
 
 `stopTunnel` now carries its invalidation generation into network-settings cleanup. The clear request is serialized under the same startup lock as a subsequent start's settings application: if a newer start already owns the provider, the stale stop skips clearing its settings; otherwise the stop's clear is submitted first and the next start follows it. This closes the late-stop cleanup race at source level, while actual NetworkExtension callback ordering still requires device testing.
+
+
+## Runner Service initialization cancellation
+
+The Runner now assigns a serial-queue lifecycle generation when each Service.init() begins. Its asynchronous NetworkExtension preference preparation may enable event polling and attach the VPN status observer only if that generation is still current. Service.shutdown() and any newer init() invalidate older preparations, so a delayed completion cannot resurrect event forwarding after shutdown or supersede a later initialization. A cancelled init returns a non-empty error string through the existing Dart contract. This closes the source-level init/shutdown race; concurrent initialization and shutdown still need Flutter/NetworkExtension runtime tests.
