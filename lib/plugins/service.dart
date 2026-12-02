@@ -79,6 +79,13 @@ class Service {
             );
           }
           break;
+        case 'restored':
+          final revision = call.arguments as int;
+          if (revision > _commandRevision) {
+            _commandRevision = revision;
+          }
+          _startRequested = true;
+          break;
         case 'stopped':
           final report = call.arguments as Map<Object?, Object?>;
           // A report stamped before the newest command no longer describes it.
