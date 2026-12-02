@@ -71,12 +71,20 @@ simpler than gomobile's generated surface. A concrete adapter should:
 - The Runner/extension build must link the same generated framework built from
   this repository's `core/mobile`, not the reference project's framework.
 
-## Verification gate
+## Adapter implementation and verification gate
 
-Before implementing the concrete adapter, run `ios/scripts/bind_core.sh` on a
-macOS host with Xcode and inspect the generated framework header and Swift
-module. Confirm callback protocol names, method selectors, byte-array mapping,
-error conventions, and whether exported package functions are represented as
-class methods or package wrapper methods. Then compile the adapter against that
-generated module. This repository currently has no generated framework, Xcode
-project, or Apple SDK build result, so no generated selector is asserted here.
+`ios/Native/GomobilePacketTunnelCoreRuntime.swift` now implements the provider
+runtime using the generated protocol names and Swift call shapes exercised by
+the reference project's `ClashCore` bridge. One-shot result handlers are
+retained by the runtime until their callback fires; the event handler is
+retained until explicitly detached. The adapter forwards the iOS callback
+semantics (successful no-op socket protection, UID `-1`, empty package name)
+through the generated `MobileTunHandlerProtocol`.
+
+This is a source-level integration, not a verified framework build. Run
+`ios/scripts/bind_core.sh` on a macOS host with Xcode, inspect the generated
+`ClashCore.h` and Swift module, and compile the adapter against that exact
+artifact. Confirm callback protocol names, selectors, nullability, byte-array
+mapping, and error conventions before treating the adapter as buildable. This
+repository still has no generated framework, Xcode project, or Apple SDK build
+result.
