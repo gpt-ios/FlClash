@@ -317,12 +317,9 @@ final class IOSServicePlugin {
         var nextOffset = cursor
         for line in completeBytes.split(separator: 0x0A, omittingEmptySubsequences: false) {
           nextOffset += UInt64(line.count + 1)
-          if !line.isEmpty {
-            records.append((Data(line), nextOffset))
-          } else {
-            // Empty lines are consumed too; preserve their byte position.
-            try writeEventCursor(nextOffset, to: cursorURL)
-          }
+          // Keep empty lines in sequence too: their cursor position must
+          // not advance past an earlier event that Dart has not acknowledged.
+          records.append((Data(line), nextOffset))
         }
       }
     } catch {
@@ -371,6 +368,15 @@ final class IOSServicePlugin {
     }
 
     let (data, nextOffset) = records[index]
+    if data.isEmpty {
+      do {
+        try writeEventCursor(nextOffset, to: cursorURL)
+        deliverCoreEvents(records, index: index + 1, cursorURL: cursorURL)
+      } catch {
+        eventDrainInProgress = false
+      }
+      return
+    }
     let payload = FlutterStandardTypedData(bytes: data)
     DispatchQueue.main.async {
       self.serviceChannel.invokeMethod("event", arguments: payload) { response in
