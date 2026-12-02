@@ -269,7 +269,13 @@ final class IOSServicePlugin {
           result(true)
         }
       } catch {
-        DispatchQueue.main.async { result(false) }
+        DispatchQueue.main.async {
+          // Preference preparation failed before stopVPNTunnel could be
+          // issued. Restore the desired-running bit only if this stop is
+          // still the newest command; a newer start/stop must win.
+          _ = self.commandState.restoreStartRequest(revision: revision)
+          result(false)
+        }
       }
     }
   }
