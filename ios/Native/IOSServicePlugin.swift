@@ -292,7 +292,6 @@ final class IOSServicePlugin {
   private func observeVPNStatus() {
     guard vpnStatusObserver == nil,
           let connection = tunnelManager?.vpnConnection else { return }
-    lastVPNStatus = connection.status
     vpnStatusObserver = NotificationCenter.default.addObserver(
       forName: .NEVPNStatusDidChange,
       object: connection,
@@ -309,10 +308,22 @@ final class IOSServicePlugin {
         self.lastVPNStatus == .disconnecting
       self.lastVPNStatus = status
       guard wasActive,
-            status == .disconnected || status == .invalid,
-            let report = self.commandState.completeCurrentStart(failure: "service") else { return }
-      self.serviceChannel.invokeMethod("stopped", arguments: report)
+            status == .disconnected || status == .invalid else { return }
+      self.reportUnexpectedDisconnect()
     }
+
+    // The Runner may have been suspended while NetworkExtension changed
+    // state. Subscribe first, then reconcile the current status so a terminal
+    // transition that happened while no observer was installed is not lost.
+    lastVPNStatus = connection.status
+    if lastVPNStatus == .disconnected || lastVPNStatus == .invalid {
+      reportUnexpectedDisconnect()
+    }
+  }
+
+  private func reportUnexpectedDisconnect() {
+    guard let report = commandState.completeCurrentStart(failure: "service") else { return }
+    serviceChannel.invokeMethod("stopped", arguments: report)
   }
 
   private func startEventPolling() {
