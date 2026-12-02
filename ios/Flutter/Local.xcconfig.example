@@ -1,0 +1,6 @@
+// Copy this file to Local.xcconfig and replace the placeholder with an App Group
+// identifier enabled for BOTH the Runner and PacketTunnel App IDs.
+FLCLASH_APP_GROUP_IDENTIFIER = group.com.example.flclash
+
+// Optional: set your Apple Developer Team ID here for automatic signing.
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
