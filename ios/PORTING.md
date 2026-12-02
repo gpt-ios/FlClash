@@ -454,3 +454,14 @@ envelopes; individual malformed items inside an otherwise valid event batch
 are handled by the existing Dart event parser's logging behavior. The new
 error mapping, archive durability, and App Group filesystem behavior still
 require Flutter/iOS integration and device tests.
+
+## VPN disconnect transition reporting
+
+The Runner's NetworkExtension status observer treats an observed
+`.disconnecting` state as part of an active tunnel transition. NetworkExtension
+can publish `.connected` -> `.disconnecting` -> `.disconnected`; remembering
+`.disconnecting` as active ensures the terminal disconnect still produces the
+existing revision-stamped `stopped` report for Dart when the user has not
+requested a stop. A requested stop clears the desired-running state first and
+continues to suppress failure reporting. Actual status ordering and observer
+behavior still require simulator/device validation.
