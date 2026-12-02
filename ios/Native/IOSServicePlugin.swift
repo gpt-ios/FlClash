@@ -380,8 +380,74 @@ final class IOSServicePlugin {
     return offset
   }
 
+  /// Persist cursor replacement in crash-safe order: write and fsync a
+  /// sibling temporary file, atomically rename it, then fsync the directory.
+  /// A crash can therefore leave either the old or new complete cursor, never
+  /// a partially-written decimal offset.
   private func writeEventCursor(_ offset: UInt64, to url: URL) throws {
-    try Data(String(offset).utf8).write(to: url, options: .atomic)
+    let directoryURL = url.deletingLastPathComponent()
+    let temporaryURL = directoryURL.appendingPathComponent(
+      ".\(url.lastPathComponent).\(UUID().uuidString).tmp",
+      isDirectory: false
+    )
+    let descriptor = Darwin.open(
+      temporaryURL.path,
+      O_WRONLY | O_CREAT | O_EXCL,
+      S_IRUSR | S_IWUSR
+    )
+    guard descriptor >= 0 else {
+      throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
+
+    var descriptorOpen = true
+    defer {
+      if descriptorOpen { _ = close(descriptor) }
+      _ = unlink(temporaryURL.path)
+    }
+
+    let data = Data(String(offset).utf8)
+    try data.withUnsafeBytes { rawBuffer in
+      guard let baseAddress = rawBuffer.baseAddress else {
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(EIO))
+      }
+      var written = 0
+      while written < rawBuffer.count {
+        let count = Darwin.write(
+          descriptor,
+          baseAddress.advanced(by: written),
+          rawBuffer.count - written
+        )
+        if count > 0 {
+          written += count
+        } else if count < 0 && errno == EINTR {
+          continue
+        } else {
+          throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+      }
+    }
+
+    guard fsync(descriptor) == 0 else {
+      throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
+    guard close(descriptor) == 0 else {
+      descriptorOpen = false
+      throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
+    descriptorOpen = false
+
+    guard Darwin.rename(temporaryURL.path, url.path) == 0 else {
+      throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
+
+    let directoryDescriptor = Darwin.open(directoryURL.path, O_RDONLY)
+    guard directoryDescriptor >= 0 else {
+      throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
+    defer { _ = close(directoryDescriptor) }
+    guard fsync(directoryDescriptor) == 0 else {
+      throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
   }
 
   private func deliverCoreEvents(
@@ -457,6 +523,9 @@ final class IOSServicePlugin {
     // the cursor; after a crash between these operations, cursor > size is
     // detected and safely reset by the next drain.
     guard ftruncate(descriptor, 0) == 0 else { return }
+    // Make the empty event log durable before publishing cursor zero. If the
+    // process dies between these steps, cursor > file size is safely reset.
+    guard fsync(descriptor) == 0 else { return }
     try? writeEventCursor(0, to: cursorURL)
   }
 }
