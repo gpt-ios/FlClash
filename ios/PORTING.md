@@ -475,3 +475,16 @@ the desired-running flag and revision, causing an old disconnect notification
 to be attributed to the new start. A user-requested stop still suppresses the
 unexpected-stop report. The transition and rapid-command behavior requires
 NetworkExtension integration tests on simulator/device.
+
+## VPN status reconciliation after Runner resume
+
+When the Runner reactivates its Service observer, it now subscribes to
+`NEVPNStatusDidChange` before reading the current `NEVPNStatus`. If the
+connection is already `.disconnected` or `.invalid`, it reconciles that
+terminal state against `ServiceCommandState` and emits the existing stopped
+report when a start is still desired. This covers a disconnect that occurred
+while the Runner was suspended or while the observer was absent; the atomic
+command-state transition prevents duplicate reports. The observer still
+tracks `.disconnecting` as an active transition for the normal notification
+path. Background suspension, notification ordering, and resume recovery need
+NetworkExtension simulator/device validation.
