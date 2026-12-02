@@ -292,3 +292,12 @@ the persisted cursor or continue draining an obsolete batch after shutdown.
 This prevents a delayed acknowledgement from a previous Service lifetime from
 being applied to a later one. The ordering is source-reviewed only and still
 needs lifecycle stress tests on iOS.
+
+
+The event-drain lifecycle transition is synchronous with the Runner's serial
+service queue: `shutdown` invalidates the generation and cancels polling
+before replying to Dart, and a successful `init` enables polling before its
+reply. This gives the Dart Service lifecycle methods a clear ordering boundary
+with outstanding event acknowledgements. The queue synchronization is a small
+in-memory critical section; it still requires main-thread and lifecycle stress
+tests on an iOS runtime.
