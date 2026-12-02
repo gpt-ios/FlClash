@@ -314,8 +314,15 @@ final class IOSServicePlugin {
       let bytes = try handle.readToEnd() ?? Data()
       if let lastNewline = bytes.lastIndex(of: 0x0A) {
         let completeBytes = bytes.prefix(through: lastNewline)
+        var lines = completeBytes.split(
+          separator: 0x0A,
+          omittingEmptySubsequences: false
+        )
+        // The final newline terminates the last record; do not count the
+        // synthetic trailing empty split component as an extra byte.
+        if lines.last?.isEmpty == true { lines.removeLast() }
         var nextOffset = cursor
-        for line in completeBytes.split(separator: 0x0A, omittingEmptySubsequences: false) {
+        for line in lines {
           nextOffset += UInt64(line.count + 1)
           // Keep empty lines in sequence too: their cursor position must
           // not advance past an earlier event that Dart has not acknowledged.
