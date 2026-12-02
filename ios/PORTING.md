@@ -433,3 +433,24 @@ mechanism, not proof that the prior handler stopped. A malformed event that
 repeatedly returns a MethodChannel error can still block later records through
 retries and needs a separate dead-letter policy that preserves the original
 payload rather than silently discarding it.
+
+## Malformed Core event quarantine
+
+The Dart Service handler now distinguishes a malformed event envelope from
+ordinary delivery failures. UTF-8/JSON decoding and CoreMethodCall envelope
+conversion failures return the explicit INVALID_CORE_EVENT platform error.
+The Runner responds only to that error by appending the exact original event
+bytes, base64-encoded one record per line, to
+core_events.deadletter.jsonl in the App Group. It fsyncs the archive before
+persisting the event cursor, so a failed archive write leaves the source event
+pending for retry rather than discarding it.
+
+Other Flutter errors and missing handlers still leave the cursor unchanged.
+The dead-letter archive is intentionally not automatically deleted or
+compacted: it preserves diagnostic evidence, but currently has no retention
+limit or UI for inspection/export. Operators must account for possible growth
+and sensitive event contents. This quarantine covers malformed outer event
+envelopes; individual malformed items inside an otherwise valid event batch
+are handled by the existing Dart event parser's logging behavior. The new
+error mapping, archive durability, and App Group filesystem behavior still
+require Flutter/iOS integration and device tests.
