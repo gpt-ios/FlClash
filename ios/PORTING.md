@@ -350,3 +350,6 @@ Apple SDK compilation, signing, extension embedding, gomobile selector
 compatibility, and on-device VPN operation remain unverified. The basic storyboard resources are now included, but their behavior and the
 complete app launch path still need simulator/device validation before treating
 the target as launch-ready.
+
+
+`PacketTunnelManager`'s preparation task now carries a monotonically increasing generation. A failed older waiter can clear only the task generation it joined; it cannot erase a newer retry that another caller has already started. Successful publication is guarded by the same generation. This closes the concurrent failure/retry cleanup race at source level, but preference-load/save behavior still needs NetworkExtension testing.
