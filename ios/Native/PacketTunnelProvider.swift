@@ -117,6 +117,22 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     return true
   }
 
+  private func installEventListenerIfCurrent(
+    on runtime: PacketTunnelCoreRuntime,
+    generation: UInt64,
+    listener: @escaping (Data) -> Void
+  ) -> Bool {
+    startupLock.lock()
+    defer { startupLock.unlock() }
+    guard startupGeneration == generation,
+          pendingStartCompletion != nil,
+          let activeCore = core,
+          activeCore === runtime else { return false }
+    // Serialize listener installation with stopTunnel's generation invalidation.
+    runtime.setEventListener(listener)
+    return true
+  }
+
   private func finishStartup(generation: UInt64, error: Error?) {
     startupLock.lock()
     guard startupGeneration == generation, let completion = pendingStartCompletion else {
@@ -183,8 +199,15 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         runtime.stopTun()
         return
       }
-      runtime.setEventListener { [weak self] eventData in
-        self?.sendCoreEventToContainingApp(eventData)
+      guard installEventListenerIfCurrent(
+        on: runtime,
+        generation: generation,
+        listener: { [weak self] eventData in
+          self?.sendCoreEventToContainingApp(eventData)
+        }
+      ) else {
+        runtime.stopTun()
+        return
       }
 
       setTunnelNetworkSettings(
@@ -247,8 +270,19 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     runtime.quickSetup(
       initParameters: initJSON,
       setupParameters: configuration.setupParametersJSON
-    ) { [weak self, weak runtime] message in
-      guard let self, let runtime, self.isCurrentStartup(generation) else { return }
+    ) { [weak self, runtime] message in
+      // Keep the runtime alive until QuickSetup replies. If stopTunnel wins
+      // while Go is still setting up, stop it again after that async setup ends.
+      guard let self else {
+        runtime.setEventListener(nil)
+        runtime.stopTun()
+        return
+      }
+      guard self.isCurrentStartup(generation) else {
+        runtime.setEventListener(nil)
+        runtime.stopTun()
+        return
+      }
       if let message, !message.isEmpty {
         self.failStartup(
           runtime: runtime,
