@@ -43,7 +43,7 @@ final class IOSServicePlugin {
   private var tunnelManager: PacketTunnelManager?
   private var forwardingEvents = false
   private var eventTimer: DispatchSourceTimer?
-  private var eventOffset: UInt64 = 0
+  private var eventDrainInProgress = false
   private var vpnStatusObserver: NSObjectProtocol?
   private var lastVPNStatus: NEVPNStatus = .invalid
 
@@ -294,40 +294,118 @@ final class IOSServicePlugin {
   }
 
   private func drainCoreEvents() {
-    guard forwardingEvents,
+    guard forwardingEvents, !eventDrainInProgress,
           let container = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: appGroupIdentifier
           ) else { return }
     let url = container.appendingPathComponent("core_events.jsonl", isDirectory: false)
+    let cursorURL = container.appendingPathComponent("core_events.cursor", isDirectory: false)
     guard let handle = try? FileHandle(forReadingFrom: url) else { return }
     defer { try? handle.close() }
-    // Coordinate with the extension's exclusive append lock. This prevents a
-    // reader from observing a partially-written JSONL record; newline handling
-    // below remains a second guard against interrupted writes.
+
     let descriptor = handle.fileDescriptor
     guard flock(descriptor, LOCK_SH) == 0 else { return }
-    defer { _ = flock(descriptor, LOCK_UN) }
+    var records: [(Data, UInt64)] = []
     do {
       let size = try handle.seekToEnd()
-      if size < eventOffset { eventOffset = 0 }
-      let startingOffset = eventOffset
-      try handle.seek(toOffset: startingOffset)
+      var cursor = readEventCursor(at: cursorURL)
+      if cursor > size { cursor = 0 }
+      try handle.seek(toOffset: cursor)
       let bytes = try handle.readToEnd() ?? Data()
-      guard let lastNewline = bytes.lastIndex(of: 0x0A) else {
-        // Keep an incomplete final JSONL record for the next poll.
-        return
-      }
-      let completeBytes = bytes.prefix(through: lastNewline)
-      eventOffset = startingOffset + UInt64(completeBytes.count)
-      let lines = completeBytes.split(separator: 0x0A)
-      for line in lines where !line.isEmpty {
-        let payload = FlutterStandardTypedData(bytes: Data(line))
-        DispatchQueue.main.async {
-          self.serviceChannel.invokeMethod("event", arguments: payload)
+      if let lastNewline = bytes.lastIndex(of: 0x0A) {
+        let completeBytes = bytes.prefix(through: lastNewline)
+        var nextOffset = cursor
+        for line in completeBytes.split(separator: 0x0A, omittingEmptySubsequences: false) {
+          nextOffset += UInt64(line.count + 1)
+          if !line.isEmpty {
+            records.append((Data(line), nextOffset))
+          } else {
+            // Empty lines are consumed too; preserve their byte position.
+            try writeEventCursor(nextOffset, to: cursorURL)
+          }
         }
       }
     } catch {
-      // A later poll retries from the last successfully consumed offset.
+      _ = flock(descriptor, LOCK_UN)
+      return
     }
+    _ = flock(descriptor, LOCK_UN)
+
+    guard !records.isEmpty else {
+      compactConsumedEvents(at: url, cursorURL: cursorURL)
+      return
+    }
+    eventDrainInProgress = true
+    deliverCoreEvents(records, index: 0, cursorURL: cursorURL)
+  }
+
+  private func readEventCursor(at url: URL) -> UInt64 {
+    guard let data = try? Data(contentsOf: url),
+          let value = String(data: data, encoding: .utf8),
+          let offset = UInt64(value.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+      return 0
+    }
+    return offset
+  }
+
+  private func writeEventCursor(_ offset: UInt64, to url: URL) throws {
+    try Data(String(offset).utf8).write(to: url, options: .atomic)
+  }
+
+  private func deliverCoreEvents(
+    _ records: [(Data, UInt64)],
+    index: Int,
+    cursorURL: URL
+  ) {
+    guard index < records.count else {
+      eventDrainInProgress = false
+      if let container = FileManager.default.containerURL(
+        forSecurityApplicationGroupIdentifier: appGroupIdentifier
+      ) {
+        compactConsumedEvents(
+          at: container.appendingPathComponent("core_events.jsonl", isDirectory: false),
+          cursorURL: cursorURL
+        )
+      }
+      return
+    }
+
+    let (data, nextOffset) = records[index]
+    let payload = FlutterStandardTypedData(bytes: data)
+    DispatchQueue.main.async {
+      self.serviceChannel.invokeMethod("event", arguments: payload) { response in
+        self.queue.async {
+          // The cursor advances only after Dart's method-channel handler replies.
+          // A crash between delivery and cursor persistence can cause a duplicate,
+          // giving the queue at-least-once rather than silent at-most-once delivery.
+          if response is FlutterError { return }
+          do {
+            try self.writeEventCursor(nextOffset, to: cursorURL)
+            self.deliverCoreEvents(records, index: index + 1, cursorURL: cursorURL)
+          } catch {
+            self.eventDrainInProgress = false
+          }
+        }
+      }
+    }
+  }
+
+  private func compactConsumedEvents(at url: URL, cursorURL: URL) {
+    let descriptor = open(url.path, O_RDWR)
+    guard descriptor >= 0 else { return }
+    defer { _ = close(descriptor) }
+    guard flock(descriptor, LOCK_EX) == 0 else { return }
+    defer { _ = flock(descriptor, LOCK_UN) }
+
+    var fileInfo = stat()
+    guard fstat(descriptor, &fileInfo) == 0 else { return }
+    let cursor = readEventCursor(at: cursorURL)
+    guard cursor > 0, UInt64(fileInfo.st_size) == cursor else { return }
+
+    // The exclusive lock excludes extension appends. Truncate first, then reset
+    // the cursor; after a crash between these operations, cursor > size is
+    // detected and safely reset by the next drain.
+    guard ftruncate(descriptor, 0) == 0 else { return }
+    try? writeEventCursor(0, to: cursorURL)
   }
 }
