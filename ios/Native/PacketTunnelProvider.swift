@@ -236,7 +236,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         )
       }
     } catch {
-      finishStartup(generation: generation, error: error)
+      // Even failures before Core creation must clear settings left by a
+      // superseded/previous start, otherwise the device can remain routed
+      // into a tunnel whose Core runtime is no longer alive.
+      failStartup(runtime: nil, generation: generation, error: error)
     }
   }
 
